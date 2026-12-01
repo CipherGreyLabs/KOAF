@@ -4,7 +4,7 @@
 
 The CLI selects the platform collectors and passes their findings to the assessment engine. The same report model serves the terminal, JSON and browser dashboard.
 
-Network, DNS, Firefox and host checks read local configuration. Windows also queries firewall profiles, Defender and BitLocker through PowerShell. Public IP and provider checks run only with `--external`.
+Network, DNS, Firefox and host checks read local configuration. Linux also reads selected kernel hardening settings from procfs. Windows queries firewall profiles, Defender, BitLocker, UAC, SMBv1 server settings and Secure Boot through PowerShell. Public IP and provider checks run only with `--external`.
 
 The control catalog defines stable IDs. Missing observations remain in the report as unknown or skipped; controls that do not apply are excluded from coverage. Correlation notes are separate from primary findings.
 
@@ -18,6 +18,7 @@ File logging is optional. Linux uses descriptor-relative no-follow file opening.
 
 - Network interface and route inventories do not establish which path an application actually uses.
 - DNS configuration is not a DNS-leak test. Loopback resolvers may forward to multiple upstream servers.
+- Endpoint policy matches are not proof that every process or security control is effective.
 - Stored Firefox preferences do not represent enterprise policy, browser defaults or live runtime state.
 - A failed external lookup does not prove that egress is unavailable. Provider classification is based on metadata and can be wrong.
 - The command helper caps combined captured output at 2 MB and terminates the direct child on timeout. It does not contain arbitrary descendant processes.

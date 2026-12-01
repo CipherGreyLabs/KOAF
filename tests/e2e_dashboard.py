@@ -14,7 +14,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from koaf.gui import DashboardServer
-from koaf.models import CheckOutcome, Finding, Severity
+from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 
 BROWSER = os.environ.get("SCOPE_TEST_BROWSER", "chromium")
 SCREENSHOTS = Path("artifacts/dashboard")
@@ -42,6 +42,11 @@ def _demo_findings() -> list[Finding]:
         Finding(
             "Browser", "Firefox WebRTC exposure", "Configured as recommended",
             Severity.LOW, "Review WebRTC policy for your threat model.",
+        ),
+        Finding(
+            "Endpoint", "Secure Boot", "Not applicable", Severity.INFO, "Fixture only.",
+            control_id="WIN-006", outcome=CheckOutcome.UNKNOWN,
+            execution=ExecutionState.NOT_APPLICABLE,
         ),
     ]
 
@@ -91,7 +96,7 @@ def main() -> None:
                 else None,
             )
             desktop.goto(server.dashboard_url, wait_until="networkidle")
-            expect(desktop.locator("#findingCount")).to_have_text("(5)")
+            expect(desktop.locator("#findingCount")).to_have_text("(6)")
 
             assert desktop.title() == "SCOPE / Privacy posture"
             assert desktop.locator("#highCount").inner_text() == "1"
@@ -100,12 +105,18 @@ def main() -> None:
             assert desktop.locator("#infoCount").inner_text() == "1"
             expect(desktop.locator("#heroTitle")).to_have_text("High-priority signals need review")
             expect(desktop.locator("#coverageValue")).to_have_text("5 / 5")
-            expect(desktop.locator(".outcome-tag")).to_have_count(5)
+            expect(desktop.locator(".outcome-tag")).to_have_count(6)
             desktop.locator("#outcomeFilter").select_option("UNKNOWN")
-            expect(desktop.locator(".finding")).to_have_count(0)
+            expect(desktop.locator(".finding")).to_have_count(1)
             desktop.locator("#outcomeFilter").select_option("ALL")
-            expect(desktop.locator(".finding")).to_have_count(5)
-            assert desktop.locator("#findingCount").inner_text() == "(5)"
+            expect(desktop.locator(".finding")).to_have_count(6)
+            desktop.locator("#executionFilter").select_option("NOT_APPLICABLE")
+            expect(desktop.locator(".finding")).to_have_count(1)
+            expect(desktop.locator(".finding-title")).to_have_text("Secure Boot")
+            desktop.locator("#executionFilter").select_option("ALL")
+            expect(desktop.locator(".finding")).to_have_count(6)
+            expect(desktop.locator("#categoryCoverage")).to_contain_text("Network")
+            assert desktop.locator("#findingCount").inner_text() == "(6)"
             expect(desktop.locator("#privacyState")).to_have_text("Sensitive values hidden")
             assert desktop.get_by_text("203.0.113.44").count() == 0
             desktop.screenshot(path=str(SCREENSHOTS / "scope-desktop-1440.png"), full_page=True)
@@ -114,7 +125,7 @@ def main() -> None:
             expect(desktop.locator(".finding")).to_have_count(1)
             assert desktop.locator(".finding-title").inner_text() == "Resolver configuration"
             desktop.locator('[data-filter="ALL"]').click()
-            expect(desktop.locator(".finding")).to_have_count(5)
+            expect(desktop.locator(".finding")).to_have_count(6)
 
             desktop.locator("#searchInput").fill("Firefox")
             expect(desktop.locator(".finding")).to_have_count(1)
@@ -146,8 +157,8 @@ def main() -> None:
             )
             mobile.on("pageerror", lambda error: errors.append(str(error)))
             mobile.goto(server.dashboard_url, wait_until="networkidle")
-            expect(mobile.locator("#findingCount")).to_have_text("(5)")
-            expect(mobile.locator(".finding")).to_have_count(5)
+            expect(mobile.locator("#findingCount")).to_have_text("(6)")
+            expect(mobile.locator(".finding")).to_have_count(6)
             dimensions = mobile.evaluate("""() => ({
                 viewport: window.innerWidth,
                 pageWidth: document.documentElement.scrollWidth
@@ -157,7 +168,7 @@ def main() -> None:
 
             locked = browser.new_page(viewport={"width": 1280, "height": 800})
             locked.goto(locked_server.dashboard_url, wait_until="networkidle")
-            expect(locked.locator("#findingCount")).to_have_text("(5)")
+            expect(locked.locator("#findingCount")).to_have_text("(6)")
             assert locked.locator("#revealButton").is_disabled()
             assert locked.locator("#revealLabel").inner_text() == "Redaction locked"
             assert "203.0.113.44" not in locked.locator("body").inner_text()

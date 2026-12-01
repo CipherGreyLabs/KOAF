@@ -176,3 +176,45 @@ def check_endpoint() -> list[Finding]:
             )),
         ),
     ]
+
+
+def _configured_switch(
+    cid: str, title: str, rows: list[dict] | None, field: str,
+    expected: bool, details: str,
+) -> Finding:
+    if rows is None or len(rows) != 1 or not _known_state(rows[0].get(field)):
+        return Finding(
+            "Endpoint", title, "Unavailable or unrecognized", Severity.INFO, details,
+            control_id=cid, outcome=CheckOutcome.UNKNOWN, execution=ExecutionState.ERROR,
+        )
+    enabled = not _disabled(rows[0][field])
+    matches = enabled == expected
+    return Finding(
+        "Endpoint", title, "Enabled" if enabled else "Disabled",
+        Severity.INFO if matches else Severity.MEDIUM, details,
+        control_id=cid, outcome=CheckOutcome.PASS if matches else CheckOutcome.REVIEW,
+    )
+
+
+def check_platform_security() -> list[Finding]:
+    uac = _query(
+        "Get-ItemProperty -LiteralPath "
+        "'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' "
+        "-Name EnableLUA | Select-Object EnableLUA"
+    )
+    smb = _query("Get-SmbServerConfiguration | Select-Object EnableSMB1Protocol")
+    boot = _query("[pscustomobject]@{Enabled=(Confirm-SecureBootUEFI)}")
+    return [
+        _configured_switch(
+            "WIN-004", "User Account Control", uac, "EnableLUA", True,
+            "The EnableLUA policy is recorded; individual elevation policies are not assessed.",
+        ),
+        _configured_switch(
+            "WIN-005", "SMBv1 server configuration", smb, "EnableSMB1Protocol", False,
+            "Server protocol configuration only, not client support or remote reachability.",
+        ),
+        _configured_switch(
+            "WIN-006", "Secure Boot", boot, "Enabled", True,
+            "Firmware status requires supported UEFI and sufficient permissions.",
+        ),
+    ]

@@ -6,6 +6,8 @@ The current development version supports local Windows and Linux assessments, a 
 
 - Test on Kali desktop and VM installations and native Windows systems without administrator rights.
 - Improve resolver and browser policy observations without claiming live traffic or runtime policy verification.
+- Extend endpoint checks where reliable read-only configuration data is available. The first kernel and Windows platform checks are in place.
+- Add local re-audits from the dashboard, with explicit user action.
 - Expand fixtures for platform-specific errors and incomplete command output.
 - Review process-tree cleanup and dashboard session handling. The command helper now limits captured output; Windows creates private log files.
 - Add optional local report history and comparison.

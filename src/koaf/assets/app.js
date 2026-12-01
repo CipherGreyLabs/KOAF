@@ -5,13 +5,14 @@ const state = {
   category: "All",
   severity: "ALL",
   outcome: "ALL",
+  execution: "ALL",
   query: "",
   redacted: true
 };
 
 const severityOrder = ["HIGH", "MEDIUM", "LOW", "INFO"];
 const categoryIcons = {
-  Network: "⌁", DNS: "◎", External: "↗", Browser: "◈", Host: "▣", Engine: "!"
+  Network: "⌁", DNS: "◎", External: "↗", Browser: "◈", Host: "▣", Endpoint: "⊕", Engine: "!"
 };
 
 function element(tag, className, text) {
@@ -47,6 +48,15 @@ function renderOverview() {
 
   setText("coverageValue", assessment.assessed_controls + " / " + assessment.total_controls);
   setText("coverageDescription", assessment.unknown_controls + " applicable controls unassessed. " + (assessment.execution?.NOT_APPLICABLE || 0) + " not applicable.");
+
+  const coverageList = document.getElementById("categoryCoverage");
+  coverageList.replaceChildren();
+  for (const [category, entry] of Object.entries(assessment.categories || {})) {
+    const row = element("div", "coverage-row");
+    row.append(element("span", "", category));
+    row.append(element("strong", "", (entry.total - entry.unknown) + " / " + entry.total));
+    coverageList.append(row);
+  }
 
   setText("versionLabel", "SCOPE / v" + report.version);
   setText("highCount", counts.HIGH);
@@ -154,6 +164,7 @@ function renderFindings() {
     (state.category === "All" || item.category === state.category) &&
     (state.severity === "ALL" || item.severity === state.severity) &&
     (state.outcome === "ALL" || item.outcome === state.outcome) &&
+    (state.execution === "ALL" || item.execution === state.execution) &&
     (!query || [item.control_id, item.title, item.category, item.status, item.details]
       .join(" ").toLowerCase().includes(query))
   )).sort((a, b) =>
@@ -237,6 +248,11 @@ document.querySelectorAll(".filter").forEach((button) => {
 
 document.getElementById("outcomeFilter").addEventListener("change", (event) => {
   state.outcome = event.target.value;
+  if (state.report) renderFindings();
+});
+
+document.getElementById("executionFilter").addEventListener("change", (event) => {
+  state.execution = event.target.value;
   if (state.report) renderFindings();
 });
 

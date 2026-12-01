@@ -200,3 +200,8 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
   .controls input { min-width:0; }
   .toast { max-width:calc(100vw - 48px); overflow-wrap:anywhere; }
 }
+
+.outcome-controls { flex-wrap:wrap; }
+.category-coverage { display:grid; gap:7px; margin-top:14px; padding-top:12px; border-top:1px solid #34554d; }
+.coverage-row { display:flex; justify-content:space-between; gap:12px; font-size:12px; color:#b5c7d7; }
+.coverage-row strong { color:#e4edf5; font-variant-numeric:tabular-nums; }

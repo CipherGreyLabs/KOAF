@@ -43,7 +43,7 @@
           <div>
             <div class="eyebrow">SECURITY CONFIGURATION &amp; OPERATIONAL PRIVACY EVALUATION <span class="eyebrow-line"></span> AUDIT REPORT</div>
             <h1>Privacy posture <span class="heading-accent">overview.</span></h1>
-            <p>Understand your system's exposed surfaces, review findings, and inspect recommended next steps.</p>
+            <p>Review local configuration and findings that need attention.</p>
           </div>
         </section>
 
@@ -96,6 +96,14 @@
                 <option value="UNKNOWN">Unknown</option>
                 <option value="INFO">Information</option>
               </select>
+              <label for="executionFilter">Execution</label>
+              <select id="executionFilter">
+                <option value="ALL">All states</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="SKIPPED">Skipped</option>
+                <option value="ERROR">Error</option>
+                <option value="NOT_APPLICABLE">Not applicable</option>
+              </select>
             </div>
             <div id="findingsList" class="findings-list" aria-live="polite">
               <p class="empty-state">Loading system findings…</p>
@@ -111,6 +119,7 @@
                 <div class="eyebrow">ASSESSMENT COVERAGE</div>
                 <div class="coverage-number" id="coverageValue">–</div>
                 <p class="helper-text" id="coverageDescription">Checking reported controls…</p>
+                <div id="categoryCoverage" class="category-coverage" aria-label="Coverage by category"></div>
               </div>
               <div class="bars" id="severityBars"></div>
             </section>

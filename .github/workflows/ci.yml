@@ -145,6 +145,8 @@ jobs:
           if (-not ($report.findings | Where-Object { $_.control_id -eq "NET-001" -and $_.outcome -ne "UNKNOWN" })) { exit 1 }
           if (-not ($report.findings | Where-Object { $_.control_id -eq "DNS-001" -and $_.outcome -ne "UNKNOWN" })) { exit 1 }
           if ($report.assessment.total_controls -lt 15) { exit 1 }
+          if (-not ($report.findings | Where-Object { $_.control_id -eq "WIN-004" -and $_.outcome -in @("PASS", "REVIEW") })) { exit 1 }
+          if (-not ($report.findings | Where-Object { $_.control_id -eq "LNX-001" -and $_.execution -eq "NOT_APPLICABLE" })) { exit 1 }
       - name: Verify installable wheel
         run: |
           python -m pip wheel --no-deps . --wheel-dir dist
