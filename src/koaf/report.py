@@ -1,13 +1,17 @@
 """Single versioned report contract for CLI and GUI."""
 
 from koaf import __version__
-from koaf.assessment import summarize_coverage
-from koaf.models import Finding
+from koaf.assessment import effective_outcome, primary_controls, summarize_coverage
+from koaf.models import CheckOutcome, Finding, Severity
 
 
 def build_report(
     findings: list[Finding], alerts: list[Finding], *, redact: bool,
 ) -> dict:
+    controls = primary_controls(findings)
+    actionable = [
+        f for f in controls if effective_outcome(f) in {CheckOutcome.REVIEW, CheckOutcome.FAIL}
+    ]
     return {
         "tool": "SCOPE",
         "schema_version": "1.0",
@@ -15,6 +19,8 @@ def build_report(
         "mode": "audit",
         "redacted": redact,
         "assessment": summarize_coverage(findings),
+        "risk_counts": {severity.value: sum(f.severity == severity for f in actionable)
+                        for severity in Severity},
         "findings": [item.to_dict(redact=redact) for item in findings],
         "correlation_alerts": [item.to_dict(redact=redact) for item in alerts],
     }

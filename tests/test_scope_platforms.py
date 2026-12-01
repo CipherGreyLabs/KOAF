@@ -78,3 +78,21 @@ def test_firefox_configured_default_profile(tmp_path):
         encoding="utf-8",
     )
     assert _select_profile(tmp_path, []) == profile
+
+
+
+def test_windows_numeric_status_values(monkeypatch):
+    def query(expression):
+        if "Firewall" in expression:
+            return [{"Enabled": 0}]
+        if "MpComputerStatus" in expression:
+            return [{"AntivirusEnabled": False, "RealTimeProtectionEnabled": True}]
+        return [{"ProtectionStatus": 0}]
+
+    monkeypatch.setattr(windows, "_query", query)
+    assert all(f.outcome == CheckOutcome.REVIEW for f in windows.check_endpoint())
+
+
+def test_empty_windows_route_inventory_is_observed(monkeypatch):
+    monkeypatch.setattr(windows, "_query", lambda _: [])
+    assert windows.check_network()[1].outcome == CheckOutcome.INFO

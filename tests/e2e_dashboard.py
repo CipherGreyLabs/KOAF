@@ -98,6 +98,7 @@ def main() -> None:
             assert desktop.locator("#mediumCount").inner_text() == "1"
             assert desktop.locator("#lowCount").inner_text() == "2"
             assert desktop.locator("#infoCount").inner_text() == "1"
+            expect(desktop.locator("#heroTitle")).to_have_text("High-priority signals need review")
             expect(desktop.locator("#coverageValue")).to_have_text("5 / 5")
             expect(desktop.locator(".outcome-tag")).to_have_count(5)
             desktop.locator("#outcomeFilter").select_option("UNKNOWN")

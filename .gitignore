@@ -10,3 +10,13 @@ Thumbs.db
 *.egg-info/
 build/
 dist/
+
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+artifacts/
+.env
+.env.*
+scope-report-*.json
+scope-smoke.json

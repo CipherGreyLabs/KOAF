@@ -38,15 +38,15 @@ def _query(expression: str) -> list[dict] | None:
 
 def _observed(
     cid: str, category: str, title: str, rows: list[dict] | None,
-    details: str, *, review: bool = False,
+    details: str, *, review: bool = False, empty_ok: bool = False,
 ) -> Finding:
-    if rows is None or not rows:
+    if rows is None or (not rows and not empty_ok):
         return Finding(
             category, title, "Unavailable or no data", Severity.INFO, details,
             outcome=CheckOutcome.UNKNOWN, control_id=cid, execution=ExecutionState.ERROR,
         )
     return Finding(
-        category, title, "Configuration observed",
+        category, title, "Configuration observed" if rows else "No entries returned",
         Severity.MEDIUM if review else Severity.INFO, details,
         evidence=json.dumps(rows, ensure_ascii=True), sensitive_evidence=True,
         outcome=CheckOutcome.REVIEW if review else CheckOutcome.INFO, control_id=cid,
@@ -81,12 +81,13 @@ def check_network() -> list[Finding]:
         _observed(
             "NET-002", "Network", "IPv4 default routes", routes,
             "Observed default routes; per-application routing is not established.",
+            empty_ok=True,
         ),
         _observed(
             "NET-003", "Network", "IPv6 address inventory", addresses,
             f"Globally scoped address candidates: {global_count}. "
             "Address presence does not establish external reachability.",
-            review=global_count > 0,
+            review=global_count > 0, empty_ok=True,
         ),
     ]
 
@@ -125,6 +126,11 @@ def check_host() -> list[Finding]:
     ]
 
 
+def _disabled(value: object) -> bool:
+    # Windows cmdlets may serialize their Boolean/enum fields as numbers or strings.
+    return value is False or str(value).strip().lower() in {"false", "0", "off"}
+
+
 def check_endpoint() -> list[Finding]:
     firewall = _query("Get-NetFirewallProfile | Select-Object Name,Enabled")
     defender = _query(
@@ -137,20 +143,21 @@ def check_endpoint() -> list[Finding]:
         _observed(
             "WIN-001", "Endpoint", "Windows firewall profiles", firewall,
             "Configured profile state; not a firewall effectiveness test.",
-            review=bool(firewall and any(row.get("Enabled") is False for row in firewall)),
+            review=bool(firewall and any(_disabled(row.get("Enabled")) for row in firewall)),
         ),
         _observed(
             "WIN-002", "Endpoint", "Microsoft Defender status", defender,
             "Observed Defender status; another security product may be active.",
             review=bool(defender and any(
-                row.get("RealTimeProtectionEnabled") is False for row in defender
+                _disabled(row.get("RealTimeProtectionEnabled"))
+                or _disabled(row.get("AntivirusEnabled")) for row in defender
             )),
         ),
         _observed(
             "WIN-003", "Endpoint", "BitLocker protection", bitlocker,
             "Observed volume protection status; availability depends on edition and rights.",
             review=bool(bitlocker and any(
-                row.get("ProtectionStatus") in (0, "Off") for row in bitlocker
+                _disabled(row.get("ProtectionStatus")) for row in bitlocker
             )),
         ),
     ]

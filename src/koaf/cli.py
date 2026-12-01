@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import unicodedata
 
 from rich.console import Console
 from rich.panel import Panel
@@ -45,23 +46,37 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--explain",
         action="store_true",
-        help="Show beginner-friendly explanations for each finding.",
+        help="Show the evidence and interpretation for each finding.",
     )
     parser.add_argument(
         "--json",
         action="store_true",
         help="Print machine-readable JSON instead of Rich tables.",
     )
-    parser.add_argument(
+    privacy = parser.add_mutually_exclusive_group()
+    privacy.add_argument(
         "--redact",
         action="store_true",
-        help="Redact sensitive values such as public IPs, routes, hostnames, and profile names.",
+        help="Keep identifiers hidden; lock redaction in GUI mode.",
+    )
+    privacy.add_argument(
+        "--show-sensitive", action="store_true",
+        help="Include sensitive values in terminal and JSON output.",
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging.")
     parser.add_argument(
         "--log-file", action="store_true", help="Opt in to writing private logs/koaf.log."
     )
     return parser.parse_args()
+
+
+def _safe_text(value: str) -> str:
+    # Preserve ordinary line breaks and tabs, but not terminal escape/control sequences.
+    return "".join(
+        char if char in "\n\t" or unicodedata.category(char) not in {"Cc", "Cf"}
+        else f"\\u{ord(char):04x}"
+        for char in value
+    )
 
 
 def _display_finding(finding: Finding, redact: bool) -> Finding:
@@ -74,6 +89,7 @@ def render_table(console: Console, title: str, findings: list[Finding], redact: 
     table.add_column("Finding")
     table.add_column("Status")
     table.add_column("Outcome")
+    table.add_column("Execution")
     table.add_column("Severity", style="bold")
 
     for original in findings:
@@ -86,10 +102,11 @@ def render_table(console: Console, title: str, findings: list[Finding], redact: 
         }[finding.severity]
 
         table.add_row(
-            Text(finding.category),
-            Text(finding.title),
-            Text(finding.status),
+            Text(_safe_text(finding.category)),
+            Text(_safe_text(finding.title)),
+            Text(_safe_text(finding.status)),
             finding.outcome.value,
+            finding.execution.value,
             f"[{color}]{finding.severity.value}[/{color}]",
         )
 
@@ -110,14 +127,15 @@ def render_explanations(
         for label, value in (
             ("Category", finding.category), ("Status", finding.status),
             ("Severity", finding.severity.value), ("Outcome", finding.outcome.value),
+            ("Execution", finding.execution.value), ("Control", finding.control_id),
         ):
             body.append(label + ": ", style="bold")
-            body.append(value + "\n")
-        body.append("\n" + finding.details)
+            body.append(_safe_text(value) + "\n")
+        body.append("\n" + _safe_text(finding.details))
         if finding.evidence:
             body.append("\n\nEvidence:\n", style="bold")
-            body.append(finding.evidence)
-        console.print(Panel(body, title=Text(finding.title), expand=False))
+            body.append(_safe_text(finding.evidence))
+        console.print(Panel(body, title=Text(_safe_text(finding.title)), expand=False))
 
 
 def render_json(findings: list[Finding], alerts: list[Finding], redact: bool) -> None:
@@ -127,6 +145,9 @@ def render_json(findings: list[Finding], alerts: list[Finding], redact: bool) ->
 def main() -> int:
     args = parse_args()
     console = Console(stderr=args.json)
+    if args.gui and args.show_sensitive:
+        console.print("[red]Use the reveal button to show identifiers in GUI mode.[/red]")
+        return 2
     if args.gui and args.json:
         console.print("[red]--gui and --json cannot be combined.[/red]")
         return 2
@@ -164,19 +185,20 @@ def main() -> int:
         )
         return 0
 
+    redact = not args.show_sensitive
     if args.json:
-        render_json(findings, alerts, redact=args.redact)
+        render_json(findings, alerts, redact=redact)
         return 0
 
-    render_table(console, "SCOPE Audit Findings", findings, redact=args.redact)
+    render_table(console, "SCOPE Audit Findings", findings, redact=redact)
 
     if alerts:
-        render_table(console, "Correlation Alerts", alerts, redact=args.redact)
+        render_table(console, "Correlation Alerts", alerts, redact=redact)
 
     if args.explain:
-        render_explanations(console, "Finding explanations", findings, redact=args.redact)
+        render_explanations(console, "Finding explanations", findings, redact=redact)
         if alerts:
-            render_explanations(console, "Correlation explanations", alerts, redact=args.redact)
+            render_explanations(console, "Correlation explanations", alerts, redact=redact)
 
     return 0
 

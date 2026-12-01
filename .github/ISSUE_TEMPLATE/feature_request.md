@@ -1,23 +1,14 @@
 ---
 name: Feature request
-about: Suggest a safe improvement for KOAF
-title: "[Feature]: "
+about: Suggest an improvement to SCOPE
+title: "[Feature] "
 labels: enhancement
-assignees: ""
 ---
 
-## What should KOAF improve?
+## What is missing?
 
-Describe the feature.
+## Why would it help?
 
-## Why is this useful?
+## Suggested approach
 
-Explain the privacy, OPSEC, educational, or usability value.
-
-## Safety considerations
-
-Does this feature modify system settings, expose sensitive data, or create misuse risk?
-
-## Suggested implementation
-
-Optional technical notes.
+Describe any platform limitations or additional data collection.

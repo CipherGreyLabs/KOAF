@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -33,6 +34,7 @@ class DashboardServer(ThreadingHTTPServer):
     """In-memory, loopback-only HTTP server for a single audit session."""
 
     daemon_threads = True
+    request_queue_size = 16
 
     def __init__(
         self,
@@ -43,12 +45,33 @@ class DashboardServer(ThreadingHTTPServer):
         redaction_locked: bool = False,
         port: int = 0,
     ) -> None:
+        self._slots = threading.BoundedSemaphore(16)
         self.session_token = secrets.token_urlsafe(24)
         self.findings = [f.redacted() for f in findings] if redaction_locked else findings
         self.alerts = [f.redacted() for f in alerts] if redaction_locked else alerts
         self.external_enabled = external_enabled
         self.redaction_locked = redaction_locked
         super().__init__(("127.0.0.1", port), DashboardHandler)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+    def handle_error(self, request, client_address):
+        # Do not print request paths or exception data from a private session.
+        pass
 
     @property
     def dashboard_url(self) -> str:
@@ -88,9 +111,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def _authorized(self) -> bool:
         expected_host = f"127.0.0.1:{self.server.server_port}"
         origin = self.headers.get("Origin")
+        fetch_site = self.headers.get("Sec-Fetch-Site")
         return (
             self.client_address[0] == "127.0.0.1"
-            and self.headers.get("Host") == expected_host
+            and self.headers.get_all("Host") == [expected_host]
+            and fetch_site in {None, "none", "same-origin"}
             and (origin is None or origin == f"http://{expected_host}")
         )
 
@@ -105,13 +130,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send(400, b"Invalid request", "text/plain; charset=utf-8")
             return
         prefix = f"/{self.server.session_token}/"
-        if not parsed.path.startswith(prefix):
+        if parsed.scheme or parsed.netloc or not parsed.path.startswith(prefix):
             self._send(404, b"Not found", "text/plain; charset=utf-8")
             return
 
         resource = parsed.path[len(prefix) :]
         if resource == "api/report":
-            query = parse_qs(parsed.query, keep_blank_values=True)
+            try:
+                query = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=8)
+            except ValueError:
+                self._send(400, b"Invalid query", "text/plain; charset=utf-8")
+                return
             requested_raw = query.get("redact", ["1"]) == ["0"]
             payload = self.server.report(redact=not requested_raw)
             data = json.dumps(payload, ensure_ascii=True).encode("utf-8")

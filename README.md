@@ -2,13 +2,11 @@
 
 **Security Configuration & Operational Privacy Evaluation**
 
-SCOPE (formerly KOAF) is an open-source, read-only endpoint security and privacy assessment framework for Windows and Linux.
+SCOPE is a read-only security and privacy assessment tool for Windows and Linux. It reports local configuration, identifies settings worth reviewing and distinguishes missing evidence from confirmed observations.
 
-It inventories local network configuration, DNS, Firefox preferences, host identity and, on Windows, selected firewall, Microsoft Defender and BitLocker settings. It distinguishes observations, review items, unknown results and controls that do not apply. It does not certify security, guarantee anonymity, or change system configuration.
+## Install
 
-## Quick start
-
-Python 3.10+ is required. The GitHub repository currently retains its historical KOAF name.
+Requires Python 3.10 or later.
 
 ```bash
 git clone https://github.com/CipherGreyLabs/KOAF.git
@@ -16,40 +14,42 @@ cd KOAF
 python -m venv .venv
 ```
 
-Activate on Linux: `source .venv/bin/activate`. On Windows PowerShell, use `.venv\Scripts\Activate.ps1` or run `.venv\Scripts\python.exe` directly.
+Activate the environment with `source .venv/bin/activate` on Linux or `.venv\Scripts\Activate.ps1` in Windows PowerShell.
 
 ```bash
 python -m pip install .
-scope --version
-scope --audit --redact
-scope --gui --redact
-scope --audit --json --redact
+scope --audit
+scope --gui
+scope --audit --json
 ```
 
-The previous `koaf` command and Python import namespace remain compatibility aliases. Distribution name: `scope-assessment` (local installation; no PyPI publication is claimed).
+The previous `koaf` command still works. The local package is named `scope-assessment`; it is not published on PyPI.
 
-## Platform scope
+## Supported checks
 
-| Control family | Linux | Windows |
+| Check | Linux | Windows |
 | --- | --- | --- |
-| Network inventory, IPv4 routes, IPv6 | iproute2 JSON, text fallback | NetTCPIP / NetAdapter |
-| DNS configuration | resolv.conf, resolvectl | DNS Client |
-| Firefox preferences | Local profile files | APPDATA Firefox profile files |
-| Host identity | Hostname, machine-ID presence | Hostname only |
-| Firewall, Defender, BitLocker | Not applicable | Read-only PowerShell queries |
-| External visibility | Opt-in only | Opt-in only |
-| Local dashboard and JSON | Shared | Shared |
+| Network interfaces and routes | iproute2 | NetAdapter and NetTCPIP |
+| IPv6 addresses | iproute2 | NetTCPIP |
+| DNS configuration | resolv.conf and resolvectl | DNS Client |
+| Firefox preferences | Local profile | Local profile |
+| Host identity | Hostname and machine-ID presence | Hostname |
+| Firewall, Defender, BitLocker | Not applicable | PowerShell |
+| Public IP and provider | Opt-in | Opt-in |
 
-Run without elevation. A missing command, unavailable feature or insufficient permission must remain unknown, not imply a pass. Windows collectors are development-stage until validated on native Windows; Linux container results do not prove every desktop or VM configuration.
+Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissions or features; unavailable results are reported as unknown. CI includes a native Windows smoke test and Linux tests. Kali desktop and VM configurations still need separate testing.
 
-## Privacy and interpretation
+## Reports and privacy
 
-- Local-only audits by default; `--external` opts into third-party public IP and provider lookups (ipify and ipinfo).
-- No automatic remediation, identifier modification, telemetry or background upload.
-- The GUI uses a loopback-only browser session, bundled assets and redacted display by default. `--redact` locks the GUI report to redacted values.
-- The terminal and JSON require `--redact` when sharing output. Explicit `--log-file` enables local diagnostics. Linux logs use a bounded, no-follow file handle; Windows log privacy depends on local ACLs. The GUI's Print / PDF action prints the current view through the browser.
-- The report schema includes stable control IDs, severity, outcome and execution state. Coverage counts planned applicable controls, including unavailable results, and excludes correlation notes and platform-inapplicable controls.
-- Network observations do not establish actual application routing, DNS query paths or VPN effectiveness. Firefox preference observations do not establish effective runtime policy. Provider classification is heuristic.
+- Terminal and JSON reports hide sensitive values by default. Use `--show-sensitive` only when you need the original values.
+- The GUI starts redacted. `--gui --redact` disables the reveal action for the session.
+- The dashboard runs on loopback with bundled assets. Its private session URL is not intended for sharing.
+- External requests to ipify and ipinfo require `--external`. These services receive the IP address visible to them; the system's proxy settings may affect the observation.
+- No reports or logs are written automatically. `--log-file` enables local diagnostics; Windows log access depends on directory permissions.
+- Control IDs, outcomes and execution states are included in JSON. Coverage excludes controls that do not apply. Correlation notes are not counted as separate risks.
+- The browser can export JSON or print the current view to PDF.
+
+SCOPE does not modify system settings or establish that a VPN, DNS configuration or browser policy provides anonymity. Firefox checks report stored preferences, not live policy. Provider classification is heuristic.
 
 ## Development
 
@@ -59,8 +59,6 @@ python -m pytest
 ruff check .
 ```
 
-CI runs Python tests, lint, dependency auditing, static security checks, wheel inspection, clean-wheel installation, Chromium and Firefox interaction tests and a Windows native smoke job. See the [roadmap](docs/ROADMAP.md) for implemented scope and remaining release gates.
+CI runs on Linux and Windows, with Chromium and Firefox dashboard tests. See [the roadmap](docs/ROADMAP.md) and [security notes](docs/SECURITY_ARCHITECTURE_REVIEW.md) for limitations.
 
-## License
-
-MIT. Developed by CipherGrey Labs. Use on systems you own or are authorized to assess.
+MIT license.

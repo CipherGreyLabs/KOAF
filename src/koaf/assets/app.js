@@ -36,10 +36,9 @@ function setText(id, value) {
 function renderOverview() {
   const report = state.report;
   const findings = report.findings || [];
-  const counts = countSeverities(findings);
-  const actionCounts = countSeverities(
-    findings.filter((item) => item.outcome === "REVIEW" || item.outcome === "FAIL")
-  );
+  const applicable = findings.filter((item) => item.execution !== "NOT_APPLICABLE" && item.category !== "Engine");
+  const counts = countSeverities(applicable);
+  const actionCounts = report.risk_counts;
   const assessment = report.assessment || {
     total_controls: findings.length,
     assessed_controls: findings.length,
@@ -47,7 +46,7 @@ function renderOverview() {
   };
 
   setText("coverageValue", assessment.assessed_controls + " / " + assessment.total_controls);
-  setText("coverageDescription", assessment.unknown_controls + " unknown or unassessed controls. This describes reported checks, not total system safety.");
+  setText("coverageDescription", assessment.unknown_controls + " applicable controls unassessed. " + (assessment.execution?.NOT_APPLICABLE || 0) + " not applicable.");
 
   setText("versionLabel", "SCOPE / v" + report.version);
   setText("highCount", counts.HIGH);
@@ -66,9 +65,12 @@ function renderOverview() {
   } else if (actionCounts.HIGH) {
     setText("heroTitle", "High-priority signals need review");
     setText("heroDescription", "Some assessed controls need attention. Inspect the evidence and network context.");
-  } else if (actionCounts.MEDIUM || actionCounts.LOW) {
+  } else if (actionCounts.MEDIUM || actionCounts.LOW || actionCounts.INFO) {
     setText("heroTitle", "Some findings need review");
     setText("heroDescription", "Review the flagged settings against your intended privacy model.");
+  } else if (assessment.assessed_controls === 0) {
+    setText("heroTitle", "No controls assessed");
+    setText("heroDescription", "The available results are inconclusive. Check the execution status of each control.");
   } else if (assessment.unknown_controls > 0) {
     setText("heroTitle", "Audit complete, coverage partial");
     setText("heroDescription", "No prioritized issues were found in assessed checks. Unknown or opted-out checks prevent a broader conclusion.");
@@ -112,10 +114,12 @@ function renderOverview() {
       ? findings.length
       : findings.filter((finding) => finding.category === category).length;
     button.append(element("span", "nav-count", count));
+    button.setAttribute("aria-current", state.category === category ? "page" : "false");
     button.addEventListener("click", () => {
       state.category = category;
       renderOverview();
       renderFindings();
+      nav.querySelector(`[data-category="${CSS.escape(category)}"]`)?.focus();
     });
     nav.append(button);
   }

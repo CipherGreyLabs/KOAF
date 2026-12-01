@@ -1,9 +1,10 @@
-# SCOPE development instructions
+# Development notes
 
-SCOPE (Security Configuration & Operational Privacy Evaluation), formerly KOAF, is a read-only Windows/Linux security and privacy configuration assessment framework.
+SCOPE is a read-only security and privacy assessment tool for Windows and Linux.
 
-Keep all checks defensive, explainable, local-first and read-only. Do not add system changes, evasion, anti-forensics, credential collection, hidden uploads or claims of anonymity. External services require explicit --external. Minimize and redact sensitive observations; use fixed command arguments and bound external responses. Never require elevation for standard operation.
-
-Keep stable control IDs; distinguish observed results, severity, outcome and execution state. Unknown and skipped controls must not imply safety. Do not double-count correlation notes. Preserve CLI and report compatibility deliberately and document schema changes.
-
-Validate with compileall, Ruff, pytest, local-only CLI/JSON smoke and Chromium E2E; use native Windows and Linux test evidence when claiming platform support. Do not run external lookups automatically in CI. Update README, CHANGELOG and tests. No release without passing gates.
+- Keep system inspection read-only. No automatic remediation, credential collection, identifier changes, stealth features or background uploads.
+- External lookups require explicit opt-in. Reports hide sensitive values by default.
+- Use fixed command arguments, limit resource use and preserve stable control IDs. Report unavailable evidence as unknown.
+- Keep documentation, comments, issues, pull requests and commit messages short, factual and written in plain English. Describe actual behavior rather than marketing claims. Do not include personal names, email addresses, private paths, real machine identifiers, credentials or user-specific information. Use reserved addresses and fictional test data.
+- Keep existing CLI and report contracts unless a documented change is necessary.
+- Run lint, unit tests and relevant platform/browser checks. Do not claim a platform or release was tested without evidence.
