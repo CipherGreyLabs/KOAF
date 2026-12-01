@@ -11,9 +11,10 @@ from rich.table import Table
 from rich.text import Text
 
 from koaf import __version__
+from koaf.assessment import effective_outcome, primary_controls
 from koaf.engine import AuditEngine
 from koaf.logger import setup_logger
-from koaf.models import Finding, Severity
+from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 from koaf.report import build_report
 
 
@@ -66,6 +67,10 @@ def parse_args() -> argparse.Namespace:
     privacy.add_argument(
         "--show-sensitive", action="store_true",
         help="Include sensitive values in terminal and JSON output.",
+    )
+    parser.add_argument(
+        "--strict", action="store_true",
+        help="CLI only: exit 3 for selected unknown controls, or 4 for review/fail outcomes.",
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging.")
     parser.add_argument(
@@ -147,9 +152,26 @@ def render_json(findings: list[Finding], alerts: list[Finding], redact: bool) ->
     print(json.dumps(build_report(findings, alerts, redact=redact), indent=2))
 
 
+def _audit_exit_code(findings: list[Finding], strict: bool) -> int:
+    if not strict:
+        return 0
+    selected = [f for f in primary_controls(findings) if f.selected]
+    if any(effective_outcome(f) in {CheckOutcome.REVIEW, CheckOutcome.FAIL} for f in selected):
+        return 4
+    if not selected or any(
+        effective_outcome(f) == CheckOutcome.UNKNOWN or f.execution != ExecutionState.COMPLETED
+        for f in selected
+    ):
+        return 3
+    return 0
+
+
 def main() -> int:
     args = parse_args()
     console = Console(stderr=args.json)
+    if args.strict and args.gui:
+        console.print("[red]--strict is available only in CLI audit mode.[/red]")
+        return 2
     if args.no_browser and not args.gui:
         console.print("[red]--no-browser requires --gui.[/red]")
         return 2
@@ -205,7 +227,7 @@ def main() -> int:
     redact = not args.show_sensitive
     if args.json:
         render_json(findings, alerts, redact=redact)
-        return 0
+        return _audit_exit_code(findings, args.strict)
 
     render_table(console, "SCOPE Audit Findings", findings, redact=redact)
 
@@ -217,7 +239,7 @@ def main() -> int:
         if alerts:
             render_explanations(console, "Correlation explanations", alerts, redact=redact)
 
-    return 0
+    return _audit_exit_code(findings, args.strict)
 
 
 if __name__ == "__main__":
