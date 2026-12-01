@@ -58,10 +58,9 @@ def _directory_handles(directory: Path):
         return opened
 
     directory = directory.absolute()
-    if not directory.anchor or ".." in directory.parts or drive_type(directory.anchor) != 3:
+    if (not directory.anchor or ".." in directory.parts
+            or directory.drive.startswith("\\\\") or drive_type(directory.anchor) != 3):
         raise ValueError("Expected a local fixed drive")
-    if directory.drive.startswith("\\\\"):
-        raise ValueError("Remote file path")
     opened = []
     try:
         current = Path(directory.anchor)
