@@ -26,7 +26,7 @@ scope --audit --json --strict
 
 The previous `koaf` command still works. The local package is named `scope-assessment`; it is not published on PyPI.
 
-CI also builds a Windows standalone executable and Python wheel/source archive as downloadable candidate artifacts. Release builds use pinned runtime and build dependencies, with checksums and a Windows build environment inventory. Successful main CI also produces build provenance. The Windows executable is not Authenticode-signed.
+CI also builds a Windows standalone executable and Python wheel/source archive as downloadable candidate artifacts. Release builds use pinned runtime and build dependencies, with checksums and a Windows build environment inventory. Successful main CI also produces build provenance. The Windows executable is not Authenticode-signed. See the [release candidate checklist](docs/RELEASE_CANDIDATE.md) for qualification and verification requirements.
 
 ## Supported checks
 
