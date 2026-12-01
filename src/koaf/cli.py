@@ -158,7 +158,7 @@ def _audit_exit_code(findings: list[Finding], strict: bool) -> int:
     selected = [f for f in primary_controls(findings) if f.selected]
     if any(effective_outcome(f) in {CheckOutcome.REVIEW, CheckOutcome.FAIL} for f in selected):
         return 4
-    if not selected or any(
+    if not any(effective_outcome(f) == CheckOutcome.PASS for f in selected) or any(
         effective_outcome(f) == CheckOutcome.UNKNOWN or f.execution != ExecutionState.COMPLETED
         for f in selected
     ):
