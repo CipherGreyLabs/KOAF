@@ -7,6 +7,16 @@ from pathlib import Path
 
 
 def open_private_log(directory: Path):
+    from koaf.winfiles import _directory_handles
+
+    try:
+        with _directory_handles(directory):
+            return _create_private_log(directory)
+    except ValueError as exc:
+        raise OSError("Unsafe Windows log directory") from exc
+
+
+def _create_private_log(directory: Path):
     # These APIs are loaded only on Windows.
     import ctypes
     import msvcrt
