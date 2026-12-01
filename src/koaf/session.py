@@ -77,7 +77,9 @@ class AuditSession:
     def report(self, redact: bool) -> dict:
         with self._lock:
             return {
-                **build_report(self._findings, self._alerts, redact=redact or self._locked or self._closed),
+                **build_report(
+                    self._findings, self._alerts, redact=redact or self._locked or self._closed,
+                ),
                 "audit": {
                     "state": self._state, "completed": self._completed,
                     "total": self._total, "revision": self._revision,
