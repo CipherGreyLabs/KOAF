@@ -44,8 +44,17 @@ jobs:
       - name: Run lint checks
         run: ruff check .
 
-      - name: Run tests
-        run: python -m pytest
+      - name: Run tests with branch coverage
+        run: python -m pytest --cov=koaf --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml
+
+      - name: Save coverage report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: scope-coverage-linux-${{ matrix.python-version }}
+          path: coverage.xml
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Build and inspect distributable wheel
         run: |
@@ -139,7 +148,15 @@ jobs:
       - name: Install and test
         run: |
           python -m pip install -e ".[dev]"
-          python -m pytest
+          python -m pytest --cov=koaf --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml
+      - name: Save Windows coverage report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: scope-coverage-windows
+          path: coverage.xml
+          if-no-files-found: warn
+          retention-days: 14
       - name: Run local-only native audit
         shell: pwsh
         run: |
@@ -187,7 +204,16 @@ jobs:
       - name: Build distribution
         run: |
           python -m pip install -r packaging/build-requirements.txt "pip-audit==2.10.1"
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          export PYTHONHASHSEED=0 TZ=UTC
           python -m build --no-isolation --outdir release-python
+          # Rebuild the release wheel from the same sdist in a fresh directory.
+          REBUILD=$(mktemp -d)
+          trap 'rm -rf -- "$REBUILD"' EXIT
+          tar -xzf release-python/scope_assessment-0.2.0.tar.gz -C "$REBUILD"
+          python -m build --wheel --no-isolation --outdir "$REBUILD/wheel" "$REBUILD/scope_assessment-0.2.0"
+          cmp release-python/scope_assessment-0.2.0-py3-none-any.whl "$REBUILD/wheel/scope_assessment-0.2.0-py3-none-any.whl"
+          echo "Release wheel matches a clean rebuild from the source distribution."
           python -m pip_audit -r packaging/runtime-requirements.txt --no-deps --format cyclonedx-json -o release-python/runtime-dependencies.cdx.json
           python packaging/checksums.py release-python
           python packaging/verify_release.py release-python python
@@ -237,13 +263,14 @@ jobs:
           retention-days: 14
 
   secrets:
-    name: Tracked source secret scan
+    name: Tracked source and Git history secret scan
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Scan tracked source with a checksum-pinned Gitleaks binary
         run: |
           set -euo pipefail
@@ -256,7 +283,9 @@ jobs:
           tar -xzf "$WORK/gitleaks.tar.gz" -C "$WORK" gitleaks
           mkdir "$WORK/source"
           git archive HEAD | tar -xf - -C "$WORK/source"
-          "$WORK/gitleaks" dir --redact=100 --no-banner --timeout 120 "$WORK/source"
+          "$WORK/gitleaks" dir --redact=100 --no-banner --timeout 120 "$WORK/source" > "$WORK/source-scan.log" 2>&1 || { echo "Tracked source scan failed; review locally."; exit 1; }
+          "$WORK/gitleaks" git --log-opts="--all" --redact=100 --no-banner --timeout 120 . > "$WORK/history-scan.log" 2>&1 || { echo "Git history scan failed; review locally."; exit 1; }
+          echo "Tracked source and checked-out Git history scans passed."
 
   provenance:
     name: Attest tested release artifacts

@@ -25,7 +25,7 @@ scope --audit --json
 
 The previous `koaf` command still works. The local package is named `scope-assessment`; it is not published on PyPI.
 
-CI also builds a Windows standalone executable and Python wheel/source archive as downloadable candidate artifacts. Release builds use pinned runtime and build dependencies, with checksums and a Windows build environment inventory. These are not signed installers or published releases.
+CI also builds a Windows standalone executable and Python wheel/source archive as downloadable candidate artifacts. Release builds use pinned runtime and build dependencies, with checksums and a Windows build environment inventory. Successful main CI also produces build provenance. The Windows executable is not Authenticode-signed.
 
 ## Supported checks
 
@@ -63,7 +63,7 @@ Endpoint checks compare selected settings with reference values. A pass applies 
 
 ```bash
 python -m pip install -e ".[dev]"
-python -m pytest
+python -m pytest --cov=koaf --cov-branch --cov-report=term-missing
 ruff check .
 ```
 

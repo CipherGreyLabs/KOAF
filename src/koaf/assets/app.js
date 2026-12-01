@@ -84,6 +84,9 @@ function renderOverview() {
   } else if (selection.observed_controls === 0) {
     setText("heroTitle", "No controls assessed");
     setText("heroDescription", "The available results are inconclusive. Check the execution status of each control.");
+  } else if (selection.evaluated_controls === 0) {
+    setText("heroTitle", "No controls evaluated");
+    setText("heroDescription", "Only informational observations were reported. No security conclusion can be drawn.");
   } else if (selection.unknown_controls > 0) {
     setText("heroTitle", "Audit complete, coverage partial");
     setText("heroDescription", "No prioritized issues were found in the observed controls. Selected checks remain inconclusive.");
@@ -282,13 +285,20 @@ function renderSession() {
 function controlStates(items) {
   const values = new Map();
   for (const item of items) {
-    if (!item || typeof item.control_id !== "string" ||
-        !/^(NET|DNS|EXT|HST|BRW|LNX|WIN)-[0-9]{3}$/.test(item.control_id)) continue;
+    if (!item || typeof item.control_id !== "string") {
+      throw new Error("Invalid control record.");
+    }
+    if (!item.control_id) continue;
+    if (!/^(NET|DNS|EXT|HST|BRW|LNX|WIN)-[0-9]{3}$/.test(item.control_id)) {
+      throw new Error("Invalid control ID.");
+    }
     if (!["PASS", "REVIEW", "FAIL", "UNKNOWN", "INFO"].includes(item.outcome) ||
         !["HIGH", "MEDIUM", "LOW", "INFO"].includes(item.severity) ||
-        !["COMPLETED", "SKIPPED", "ERROR", "NOT_APPLICABLE"].includes(item.execution)) continue;
+        !["COMPLETED", "SKIPPED", "ERROR", "NOT_APPLICABLE"].includes(item.execution) ||
+        typeof item.selected !== "boolean") throw new Error("Invalid control state.");
     if (values.has(item.control_id)) throw new Error("Duplicate control ID.");
-    values.set(item.control_id, [item.outcome, item.severity, item.execution].join(" / "));
+    const outcome = item.selected && item.execution === "COMPLETED" ? item.outcome : "UNKNOWN";
+    values.set(item.control_id, [outcome, item.severity, item.execution].join(" / "));
   }
   return values;
 }

@@ -18,7 +18,7 @@ _PREF_LINE = re.compile(
 def _parse_prefs(text: str) -> dict[str, str]:
     """Extract active user_pref assignments; later values override earlier ones."""
     # Preserve quoted strings while removing JS comments.
-    tokens = re.compile(r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*', re.DOTALL)
+    tokens = re.compile(r'"(?:\\.|[^"\\])*"|/\*.*?(?:\*/|\Z)|//[^\n]*', re.DOTALL)
     text = tokens.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "\n", text)
     return {match.group(1): match.group(2).strip() for match in _PREF_LINE.finditer(text)}
 
@@ -226,6 +226,13 @@ def check_firefox() -> list[Finding]:
             details += " The next startup may apply a different value."
         elif configured is None:
             status = "Not explicitly set"
+            severity = Severity.INFO
+            outcome = CheckOutcome.UNKNOWN
+        elif (
+            (expected in {"true", "false"} and configured not in {"true", "false"})
+            or (expected == "5" and not re.fullmatch(r"[+-]?[0-9]+", configured))
+        ):
+            status = "Stored preference has an unexpected type"
             severity = Severity.INFO
             outcome = CheckOutcome.UNKNOWN
         elif configured == expected:

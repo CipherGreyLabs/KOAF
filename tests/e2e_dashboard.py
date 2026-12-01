@@ -166,7 +166,26 @@ def main() -> None:
             expect(desktop.locator("#baselineStatus")).to_have_text(
                 "Report platform or audit scope differs."
             )
+            invalid = json.loads(raw_report)
+            invalid["findings"][0]["outcome"] = "INVALID"
+            desktop.locator("#baselineInput").set_input_files({
+                "name": "invalid.json", "mimeType": "application/json",
+                "buffer": json.dumps(invalid).encode("utf-8"),
+            })
+            expect(desktop.locator("#baselineStatus")).to_have_text(
+                "Could not import a valid redacted SCOPE report."
+            )
+            duplicate = json.loads(raw_report)
+            duplicate["findings"].append(duplicate["findings"][0])
+            desktop.locator("#baselineInput").set_input_files({
+                "name": "duplicate.json", "mimeType": "application/json",
+                "buffer": json.dumps(duplicate).encode("utf-8"),
+            })
+            expect(desktop.locator("#baselineStatus")).to_have_text(
+                "Could not import a valid redacted SCOPE report."
+            )
             desktop.locator("#baselineInput").set_input_files(str(exported))
+            expect(desktop.locator("#baselineStatus")).to_contain_text("0 control-state changes")
 
             desktop.locator("#revealButton").click()
             desktop.get_by_text("203.0.113.44", exact=True).wait_for()
@@ -203,6 +222,7 @@ def main() -> None:
                 "Completed audit #2", timeout=10000,
             )
             expect(desktop.locator("#findingCount")).to_have_text("(1)")
+            expect(desktop.locator("#heroTitle")).to_have_text("No controls evaluated")
             expect(desktop.locator("#changeList")).to_contain_text("NET-001")
             expect(desktop.locator("#historyList")).to_contain_text("Audit #1")
             expect(desktop.locator("#historyList")).to_contain_text("Audit #2")
