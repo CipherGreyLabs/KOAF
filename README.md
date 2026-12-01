@@ -2,11 +2,17 @@
 
 **Security Configuration & Operational Privacy Evaluation**
 
-SCOPE is a read-only security and privacy assessment tool for Windows and Linux. It reports local configuration, identifies settings worth reviewing and distinguishes missing evidence from confirmed observations.
+SCOPE is a read-only security and privacy assessment tool for Windows and Linux. Use it to review a workstation's network, DNS, browser and endpoint settings or compare two local assessments. Its 35 controls span both platforms. Each run distinguishes observed settings, unavailable evidence and controls that do not apply.
+
+![SCOPE dashboard showing redacted findings and assessment coverage](docs/images/dashboard.png)
+
+The dashboard screenshot shows the running application with fictional test findings.
 
 ## Install
 
-Requires Python 3.10 or later.
+The Python package requires Python 3.10 or later. When a preview is available on [GitHub Releases](https://github.com/CipherGreyLabs/SCOPE/releases), install the wheel in a virtual environment or download the standalone Windows x64 executable. The executable is unsigned.
+
+To install from source:
 
 ```bash
 git clone https://github.com/CipherGreyLabs/SCOPE.git
@@ -19,9 +25,9 @@ Activate the environment with `source .venv/bin/activate` on Linux or `.venv\Scr
 ```bash
 python -m pip install .
 scope --audit
-scope --gui
 scope --audit --json
 scope --audit --json --strict
+scope --gui --redact
 ```
 
 The previous `koaf` command still works. The local package is named `scope-assessment`; it is not published on PyPI.
@@ -44,7 +50,7 @@ CI also builds a Windows standalone executable and Python wheel/source archive a
 | UAC, SMBv1 server setting, Secure Boot | Not applicable | PowerShell |
 | Public IP and provider | Opt-in | Opt-in |
 
-Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissions or features; unavailable results are reported as unknown. CI includes a native Windows smoke test and an offline, non-root Kali container test. Kali desktop and VM configurations still need separate testing.
+Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissions or features. SCOPE reports unavailable evidence as unknown. CI covers native Windows and an offline, non-root Kali container. The release checklist also requires a representative Kali desktop or VM review.
 
 ## Reports and privacy
 
@@ -57,7 +63,7 @@ Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissio
 - Control IDs, outcomes and execution states are included in JSON. Coverage separates selected, attempted, observed and evaluated controls from opt-outs. The legacy applicable-control totals are retained. Correlation notes are not counted as separate risks.
 - Run another audit from the dashboard. Progress is measured by completed check groups. The last report remains visible during the audit. The last ten summaries and the most recent control-state comparison stay in memory; no report is saved automatically.
 - Save a redacted JSON report and select it as a baseline in a later dashboard session. Only recognized control states are retained in the page. Reports must have matching platform and external-check scope.
-- The browser can filter findings by outcome and execution state, show coverage by category, export JSON or print the current view to PDF.
+- The dashboard supports search, filters by severity, outcome and execution state, coverage by category, JSON export and printing to PDF.
 
 Endpoint checks compare selected settings with reference values. A pass applies only to that setting, not the entire system. SCOPE does not modify system settings or establish that a VPN, DNS configuration or browser policy provides anonymity. Firefox checks report stored preferences, not live policy. Provider classification is heuristic.
 
