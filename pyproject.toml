@@ -31,8 +31,8 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/CipherGreyLabs/KOAF"
-Issues = "https://github.com/CipherGreyLabs/KOAF/issues"
+Repository = "https://github.com/CipherGreyLabs/SCOPE"
+Issues = "https://github.com/CipherGreyLabs/SCOPE/issues"
 
 [project.optional-dependencies]
 dev = [
