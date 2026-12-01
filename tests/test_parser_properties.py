@@ -77,3 +77,21 @@ def test_firefox_boolean_type_mismatch_is_unknown(tmp_path, monkeypatch, value):
     monkeypatch.setattr(firefox.Path, "home", lambda: tmp_path)
     result = next(f for f in firefox.check_firefox() if f.control_id == "BRW-008")
     assert result.outcome == CheckOutcome.UNKNOWN
+
+
+
+def test_structured_network_accepts_valid_route_and_slave_metadata():
+    rows = [
+        {"ifname": "fixture0", "linkinfo": {"info_slave_kind": "bridge"}, "addr_info": []},
+        {"ifname": "fixture1", "linkinfo": {"info_kind": "wireguard"}, "addr_info": []},
+    ]
+
+    def command(argv):
+        data = rows if "address" in argv else [{"dst": "default"}]
+        return CmdResult(0, json.dumps(data), "")
+
+    with patch.object(network, "run_cmd", command):
+        findings = {f.control_id: f for f in network.check_network()}
+    assert findings["NET-001"].status == "Tunnel-type interface observed"
+    assert findings["NET-002"].status == "1 IPv4 default route(s)"
+    assert all(f.outcome == CheckOutcome.INFO for f in findings.values())
