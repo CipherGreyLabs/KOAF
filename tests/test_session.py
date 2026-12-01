@@ -78,3 +78,43 @@ def test_history_is_bounded():
         assert session.start()
         report = wait_for(session, revision)
     assert [row["revision"] for row in report["history"]] == list(range(4, 14))
+
+
+def test_closed_session_drops_references_and_rejects_late_results():
+    entered = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+
+    def runner(progress):
+        entered.set()
+        release.wait(3)
+        progress(1, 1)
+        return [finding(status="late.example")], []
+
+    session = AuditSession([finding()], [], runner=runner, redaction_locked=False)
+    original_run = session._run
+
+    def observed_run():
+        try:
+            original_run()
+        finally:
+            finished.set()
+
+    session._run = observed_run
+    assert session.start()
+    try:
+        assert entered.wait(2)
+        session.close()
+        assert not session.start()
+        report = session.report(False)
+        assert report["redacted"]
+        assert not report["findings"]
+        assert not report["history"]
+        assert not report["audit"]["can_run"]
+    finally:
+        release.set()
+    assert finished.wait(3)
+    report = session.report(False)
+    assert not report["findings"]
+    assert report["audit"]["completed"] == 0
+    assert not report["history"]
