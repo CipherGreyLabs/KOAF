@@ -65,7 +65,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging.")
     parser.add_argument(
-        "--log-file", action="store_true", help="Opt in to writing a private log in the logs directory."
+        "--log-file", action="store_true",
+        help="Opt in to writing a private log in the logs directory."
     )
     return parser.parse_args()
 

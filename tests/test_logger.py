@@ -110,20 +110,24 @@ def test_windows_log_has_protected_acl(tmp_path, monkeypatch):
         paths = list((tmp_path / "logs").glob("scope-*.log"))
         assert len(paths) == 1
         assert "Test message" in paths[0].read_text(encoding="utf-8")
+        _reset_koaf_logger()
         exe = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         script = (
             "$ErrorActionPreference='Stop'; "
-            "$p=(Get-ChildItem -LiteralPath logs -Filter 'scope-*.log').FullName; "
-            "$a=Get-Acl -LiteralPath $p; "
+            "$p=[System.IO.Directory]::GetFiles((Join-Path $PWD logs),'scope-*.log')[0]; "
+            "$a=[System.IO.File]::GetAccessControl($p); "
             "if (-not $a.AreAccessRulesProtected) { exit 1 }; "
             "$rules=@($a.GetAccessRules($true,$true,"
             "[System.Security.Principal.SecurityIdentifier])); "
             "$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
             "if ($rules.Count -ne 2) { exit 2 }; "
             "if (@($rules | Where-Object { $_.IsInherited -or "
+            "$_.AccessControlType -ne 'Allow' -or "
             "$_.IdentityReference.Value -notin @($sid,'S-1-5-18') }).Count) { exit 3 }"
         )
-        assert run_cmd([str(exe), "-NoProfile", "-NonInteractive", "-Command", script],
-                       timeout=15).returncode == 0
+        result = run_cmd(
+            [str(exe), "-NoProfile", "-NonInteractive", "-Command", script], timeout=15,
+        )
+        assert result.returncode == 0, "Windows ACL verification failed"
     finally:
         _reset_koaf_logger()

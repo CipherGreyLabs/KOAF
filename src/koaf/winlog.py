@@ -79,6 +79,21 @@ def open_private_log(directory: Path):
 
     if directory.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
         raise OSError("Log directory is a reparse point")
+    # Reject volumes that cannot enforce Windows file ACLs.
+    volume_path = bind(
+        kernel, "GetVolumePathNameW", boolean, wintypes.LPCWSTR, wintypes.LPWSTR, dword,
+    )
+    volume_info = bind(
+        kernel, "GetVolumeInformationW", boolean, wintypes.LPCWSTR, wintypes.LPWSTR, dword,
+        ctypes.POINTER(dword), ctypes.POINTER(dword), ctypes.POINTER(dword),
+        wintypes.LPWSTR, dword,
+    )
+    root = ctypes.create_unicode_buffer(32768)
+    require(volume_path(str(directory.absolute()), root, len(root)))
+    flags = dword()
+    require(volume_info(root, None, 0, None, None, ctypes.byref(flags), None, 0))
+    if not flags.value & 0x00000008:
+        raise OSError("Log volume does not support persistent ACLs")
     path = directory / f"scope-{uuid.uuid4().hex}.log"
     require(convert(
         f"O:{user_sid}D:P(A;;FA;;;{user_sid})(A;;FA;;;SY)",
