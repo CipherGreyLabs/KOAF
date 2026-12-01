@@ -1,5 +1,7 @@
 """Single versioned report contract for CLI and GUI."""
 
+import platform
+
 from koaf import __version__
 from koaf.assessment import effective_outcome, primary_controls, summarize_coverage
 from koaf.models import CheckOutcome, Finding, Severity
@@ -17,6 +19,12 @@ def build_report(
         "schema_version": "1.0",
         "version": __version__,
         "mode": "audit",
+        "scope": {
+            "platform": platform.system(),
+            "external_enabled": any(
+                f.control_id.startswith("EXT-") and f.selected for f in controls
+            ),
+        },
         "redacted": redact,
         "assessment": summarize_coverage(findings),
         "risk_counts": {severity.value: sum(f.severity == severity for f in actionable)

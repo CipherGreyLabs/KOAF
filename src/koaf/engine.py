@@ -223,6 +223,7 @@ class AuditEngine:
         ]
         counts = Counter(item.severity for item in needs_attention)
         coverage = summarize_coverage(controls)
+        selection = coverage["selection"]
 
         if counts[Severity.HIGH] > 0:
             status = "High-priority findings require review"
@@ -236,11 +237,11 @@ class AuditEngine:
             status = "Low-priority findings require review"
             severity = Severity.LOW
             outcome = CheckOutcome.REVIEW
-        elif coverage["assessed_controls"] == 0:
+        elif selection["observed_controls"] == 0:
             status = "Insufficient information to assess posture"
             severity = Severity.INFO
             outcome = CheckOutcome.UNKNOWN
-        elif coverage["unknown_controls"] > 0:
+        elif selection["unknown_controls"] > 0:
             status = "No prioritized issues in assessed checks; coverage is partial"
             severity = Severity.INFO
             outcome = CheckOutcome.UNKNOWN
@@ -254,8 +255,9 @@ class AuditEngine:
             "severity-based overview; correlation alerts are excluded. "
             f"Actionable: HIGH={counts[Severity.HIGH]}, MEDIUM={counts[Severity.MEDIUM]}, "
             f"LOW={counts[Severity.LOW]}, INFO={counts[Severity.INFO]}. "
-            f"Coverage: {coverage['assessed_controls']}/{coverage['total_controls']} "
-            f"reported controls assessed, {coverage['unknown_controls']} unknown. "
+            f"Selected: {selection['observed_controls']}/{selection['selected_controls']} observed; "
+            f"{selection['evaluated_controls']} evaluated; "
+            f"{selection['not_selected_controls']} opted out. "
             "This is not an anonymity score or a proof of safe routing."
         )
 

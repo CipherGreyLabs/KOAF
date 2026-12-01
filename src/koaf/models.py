@@ -42,6 +42,7 @@ class Finding:
     outcome: CheckOutcome = CheckOutcome.INFO
     control_id: str = ""
     execution: ExecutionState = ExecutionState.COMPLETED
+    selected: bool = True
 
     def redacted(self) -> Finding:
         if not self.sensitive and not self.sensitive_evidence:
@@ -68,6 +69,7 @@ class Finding:
             "outcome": finding.outcome.value,
             "control_id": finding.control_id,
             "execution": finding.execution.value,
+            "selected": finding.selected,
             "details": finding.details,
             "evidence": finding.evidence,
         }

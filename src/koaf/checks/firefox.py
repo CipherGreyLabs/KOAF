@@ -23,7 +23,37 @@ def _parse_prefs(text: str) -> dict[str, str]:
     return {match.group(1): match.group(2).strip() for match in _PREF_LINE.finditer(text)}
 
 
+def _local_path(path: Path) -> bool:
+    """Reject remote roots and linked path components before opening a file."""
+    path = path.absolute()
+    if ".." in path.parts or not path.anchor:
+        raise ValueError("Unsupported profile path")
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        drive_type = ctypes.WinDLL("kernel32").GetDriveTypeW
+        drive_type.argtypes = [wintypes.LPCWSTR]
+        drive_type.restype = wintypes.UINT
+        if path.drive.startswith("\\\\") or drive_type(path.anchor) != 3:
+            raise ValueError("Profile or policy path is not on a local fixed drive")
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        current = current / part
+        try:
+            meta = current.lstat()
+        except FileNotFoundError:
+            return False
+        if stat.S_ISLNK(meta.st_mode) or (
+            getattr(meta, "st_file_attributes", 0) & 0x400
+        ):
+            raise ValueError("Linked profile or policy path")
+    return True
+
+
 def _read_prefs(path: Path) -> str:
+    if not _local_path(path):
+        raise FileNotFoundError("Preference file unavailable")
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
     if path.is_symlink():
         raise ValueError("Symbolic link in preference file")
@@ -40,7 +70,7 @@ def _read_prefs(path: Path) -> str:
 def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
     config = configparser.ConfigParser(interpolation=None)
     ini = base / "profiles.ini"
-    if ini.is_file():
+    if _local_path(ini) and ini.is_file():
         config.read_string(_read_prefs(ini))
         defaults = []
         for section in config.sections():
@@ -53,7 +83,9 @@ def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
                 continue
             relative = config.get(section, "IsRelative", fallback="1") == "1"
             candidate = base / raw if relative else Path(raw)
-            if (candidate / "prefs.js").is_file():
+            if not candidate.absolute().is_relative_to(base.absolute()):
+                raise ValueError("Profile outside the supported local directory")
+            if _local_path(candidate / "prefs.js") and (candidate / "prefs.js").is_file():
                 defaults.append(candidate)
         if defaults:
             return defaults[0] if len(set(defaults)) == 1 else None
@@ -69,7 +101,7 @@ def check_firefox() -> list[Finding]:
         else Path.home() / ".mozilla" / "firefox"
     )
 
-    if not base.exists():
+    if not _local_path(base):
         return [
             Finding(
                 category="Browser",
@@ -84,8 +116,10 @@ def check_firefox() -> list[Finding]:
 
     roots = [base, base / "Profiles"]
     profiles = [
-        p for root in roots if root.is_dir()
-        for p in root.iterdir() if p.is_dir() and (p / "prefs.js").is_file()
+        p for root in roots if _local_path(root) and root.is_dir()
+        for p in root.iterdir()
+        if _local_path(p) and p.is_dir() and _local_path(p / "prefs.js")
+        and (p / "prefs.js").is_file()
     ]
     profile = _select_profile(base, profiles)
     if not profiles and profile is None:
@@ -108,7 +142,7 @@ def check_firefox() -> list[Finding]:
         )]
     prefs_text = _read_prefs(profile / "prefs.js")
     user_js = profile / "user.js"
-    user_text = _read_prefs(user_js) if user_js.exists() else ""
+    user_text = _read_prefs(user_js) if _local_path(user_js) else ""
     prefs = _parse_prefs(prefs_text)
     startup_prefs = _parse_prefs(user_text)
 

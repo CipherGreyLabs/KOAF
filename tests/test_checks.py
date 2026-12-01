@@ -59,6 +59,7 @@ def test_provider_evidence_is_redacted(monkeypatch):
         return "2001:db8::1" if "api6" in url else "203.0.113.10"
 
     monkeypatch.setattr(external_checks, "_http_text", fake_text)
+    monkeypatch.setattr(external_checks, "_public_ip", lambda *_: True)
     monkeypatch.setattr(
         external_checks,
         "_http_json",

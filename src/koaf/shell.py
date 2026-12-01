@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import os
+import shutil
+import signal
 import subprocess  # nosec B404
 import threading
 import time
 from dataclasses import dataclass
 
 _MAX_OUTPUT = 2_000_000
+_SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
+_SYSTEM_COMMANDS = {"ip", "resolvectl"}
 
 
 @dataclass(frozen=True)
@@ -19,14 +24,24 @@ def run_cmd(
     argv: list[str], timeout: float = 3, *, max_output: int = _MAX_OUTPUT,
 ) -> CmdResult:
     """Capture both streams within one byte budget and deadline."""
+    if not argv:
+        raise ValueError("Command arguments must not be empty")
     if timeout <= 0 or max_output <= 0:
         raise ValueError("Command limits must be positive")
 
     deadline = time.monotonic() + timeout
+    env = None
+    if os.name == "posix" and argv[0] in _SYSTEM_COMMANDS:
+        executable = shutil.which(argv[0], path=_SYSTEM_PATH)
+        if executable is None:
+            return CmdResult(127, "", "System command not found")
+        argv = [executable, *argv[1:]]
+        env = {"PATH": _SYSTEM_PATH, "LC_ALL": "C", "SYSTEMD_PAGER": "cat"}
     try:
         process = subprocess.Popen(  # nosec B603
             argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, bufsize=0,
+            stderr=subprocess.PIPE, bufsize=0, env=env,
+            start_new_session=os.name == "posix",
         )
     except FileNotFoundError:
         return CmdResult(127, "", "Command not found")
@@ -79,14 +94,24 @@ def run_cmd(
                 break
             time.sleep(min(0.01, remaining))
     finally:
+        if os.name == "posix" and (reason is not None or process.poll() is None):
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         if process.poll() is None:
-            process.kill()
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
         try:
             process.wait(timeout=1)
         except subprocess.TimeoutExpired:
             pass
 
     if reason is not None:
+        for reader in readers:
+            reader.join(timeout=0.2)
         return reason
     return CmdResult(
         process.returncode,

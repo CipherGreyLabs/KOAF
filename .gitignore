@@ -20,3 +20,7 @@ artifacts/
 .env.*
 scope-report-*.json
 scope-smoke.json
+
+.build-venv/
+release-python/
+release-windows/

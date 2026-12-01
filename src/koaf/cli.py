@@ -190,6 +190,9 @@ def main() -> int:
     if args.gui:
         from koaf.gui import launch_dashboard
 
+        if args.redact:
+            findings = [finding.redacted() for finding in findings]
+            alerts = [alert.redacted() for alert in alerts]
         launch_dashboard(
             findings, alerts,
             external_enabled=external_enabled,

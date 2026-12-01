@@ -91,7 +91,7 @@ def normalize_group(
         key = finding.control_id or by_title.get(finding.title) or _ALIASES.get(finding.title)
         if key in valid and key not in found:
             found[key] = replace(
-                finding, control_id=key,
+                finding, control_id=key, selected=not skipped and finding.selected,
                 outcome=(
                     finding.outcome if finding.execution == ExecutionState.COMPLETED
                     else CheckOutcome.UNKNOWN
@@ -101,6 +101,7 @@ def normalize_group(
             diagnostics.append(replace(
                 finding, category="Engine", control_id="", severity=Severity.INFO,
                 outcome=CheckOutcome.UNKNOWN, execution=ExecutionState.ERROR,
+                selected=False,
             ))
     result = []
     for control in controls:
@@ -120,5 +121,6 @@ def normalize_group(
             control.category, control.title, reason, Severity.INFO,
             "No conclusion can be drawn from an unassessed control.",
             outcome=CheckOutcome.UNKNOWN, control_id=control.id, execution=execution,
+            selected=applicable and not skipped,
         ))
     return result + diagnostics
