@@ -241,6 +241,10 @@ class AuditEngine:
             status = "Insufficient information to assess posture"
             severity = Severity.INFO
             outcome = CheckOutcome.UNKNOWN
+        elif selection["evaluated_controls"] == 0:
+            status = "Informational observations only; no controls evaluated"
+            severity = Severity.INFO
+            outcome = CheckOutcome.UNKNOWN
         elif selection["unknown_controls"] > 0:
             status = "No prioritized issues in assessed checks; coverage is partial"
             severity = Severity.INFO

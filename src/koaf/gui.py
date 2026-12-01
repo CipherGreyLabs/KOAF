@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import secrets
+import socket
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -23,6 +25,8 @@ _CSP = (
     "connect-src 'self'; img-src 'self' data:; base-uri 'none'; "
     "form-action 'none'; frame-ancestors 'none'"
 )
+_REQUEST_DEADLINE = 15.0
+_SESSION_LIFETIME = 12 * 60 * 60
 _ASSETS = {
     "": ("index.html", "text/html; charset=utf-8"),
     "assets/app.css": ("app.css", "text/css; charset=utf-8"),
@@ -48,6 +52,7 @@ class DashboardServer(ThreadingHTTPServer):
     ) -> None:
         self._slots = threading.BoundedSemaphore(16)
         self.session_token = secrets.token_urlsafe(24)
+        self._expires_at = time.monotonic() + _SESSION_LIFETIME
         self.session = AuditSession(
             findings, alerts, runner=runner, redaction_locked=redaction_locked,
         )
@@ -66,10 +71,24 @@ class DashboardServer(ThreadingHTTPServer):
             raise
 
     def process_request_thread(self, request, client_address):
+        # Socket timeouts alone reset whenever another byte arrives.
+        def close_connection():
+            try:
+                request.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        timer = threading.Timer(_REQUEST_DEADLINE, close_connection)
+        timer.daemon = True
         try:
+            timer.start()
             super().process_request_thread(request, client_address)
         finally:
+            timer.cancel()
             self._slots.release()
+
+    def session_valid(self) -> bool:
+        return time.monotonic() < self._expires_at
 
     def handle_error(self, request, client_address):
         # Do not print request paths or exception data from a private session.
@@ -113,11 +132,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def _authorized(self) -> bool:
         expected_host = f"127.0.0.1:{self.server.server_port}"
         origin = self.headers.get("Origin")
-        fetch_site = self.headers.get("Sec-Fetch-Site")
+        fetch_site = self.headers.get_all("Sec-Fetch-Site")
         return (
-            self.client_address[0] == "127.0.0.1"
+            self.server.session_valid()
+            and self.client_address[0] == "127.0.0.1"
             and self.headers.get_all("Host") == [expected_host]
-            and fetch_site in {None, "none", "same-origin"}
+            and fetch_site in (None, ["none"], ["same-origin"])
             and (origin is None or self.headers.get_all("Origin") == [f"http://{expected_host}"])
         )
 
@@ -206,6 +226,7 @@ def launch_dashboard(
         runner=runner,
     )
     print("SCOPE dashboard (local-only):", server.dashboard_url, flush=True)
+    print("Session expires after 12 hours. Restart SCOPE to open a new dashboard.")
     print("Press Ctrl+C to close. No report is uploaded or saved automatically.")
     try:
         if open_browser:

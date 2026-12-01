@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import socket
 import threading
 
 from koaf.gui import DashboardServer
@@ -202,6 +203,69 @@ def test_audit_post_requires_origin_action_and_session():
         assert server.report()["audit"]["state"] == "running"
     finally:
         release.set()
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=3)
+
+
+def test_dashboard_connection_deadline(monkeypatch):
+    from koaf import gui
+
+    monkeypatch.setattr(gui, "_REQUEST_DEADLINE", 0.2)
+    server = DashboardServer(_demo_findings(), [])
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        with socket.create_connection(("127.0.0.1", server.server_port), timeout=3) as client:
+            client.sendall(b"GET / HTTP/1.1\r\nHost: ")
+            try:
+                assert client.recv(1) == b""
+            except ConnectionResetError:
+                pass
+        monkeypatch.setattr(gui, "_REQUEST_DEADLINE", 15.0)
+        assert _request(server, f"/{server.session_token}/")[0] == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=3)
+
+
+def test_expired_session_denies_all_http_access(monkeypatch):
+    server = DashboardServer(_demo_findings(), [])
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        base = f"/{server.session_token}/"
+        assert _request(server, base)[0] == 200
+        monkeypatch.setattr(server, "_expires_at", 0)
+        assert _request(server, base)[0] == 403
+        assert _request(server, base + "api/report?redact=0")[0] == 403
+        origin = f"http://127.0.0.1:{server.server_port}"
+        assert _request(server, base + "api/audit", method="POST",
+                        origin=origin, action="audit", body="")[0] == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=3)
+
+
+def test_duplicate_fetch_site_headers_are_rejected():
+    server = DashboardServer(_demo_findings(), [])
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        try:
+            connection.putrequest("GET", f"/{server.session_token}/")
+            connection.putheader("Sec-Fetch-Site", "same-origin")
+            connection.putheader("Sec-Fetch-Site", "cross-site")
+            connection.endheaders()
+            response = connection.getresponse()
+            assert response.status == 403
+            response.read()
+        finally:
+            connection.close()
+    finally:
         server.shutdown()
         server.server_close()
         worker.join(timeout=3)

@@ -52,9 +52,9 @@ def test_unknown_only_is_not_a_successful_assessment():
 def test_info_only_is_not_a_security_pass():
     controls = [_finding("Host", "Machine ID present", Severity.INFO, CheckOutcome.INFO)]
     summary = AuditEngine(logger=None).score(controls, [])[0]
-    assert summary.outcome == CheckOutcome.INFO
+    assert summary.outcome == CheckOutcome.UNKNOWN
     assert summary.severity == Severity.INFO
-    assert "No prioritized issues" in summary.status
+    assert "no controls evaluated" in summary.status
 
 
 def test_cli_json_and_dashboard_have_the_same_assessment(capsys):
