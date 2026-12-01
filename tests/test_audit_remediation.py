@@ -113,3 +113,13 @@ def test_windows_safe_file_rejects_reparse_parent(tmp_path):
         pytest.skip("Runner cannot create symbolic links")
     with pytest.raises((OSError, ValueError)):
         open_local_file(linked / "prefs.js")
+
+
+def test_strict_exit_requires_evaluated_controls():
+    info = Finding("Host", "Fixture", "Observed", Severity.INFO, "Fixture")
+    passed = Finding(
+        "Endpoint", "Fixture", "Matches", Severity.INFO, "Fixture",
+        outcome=CheckOutcome.PASS,
+    )
+    assert _audit_exit_code([info], True) == 3
+    assert _audit_exit_code([info, passed], True) == 0
