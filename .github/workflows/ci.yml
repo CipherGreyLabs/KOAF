@@ -264,7 +264,9 @@ jobs:
           .build-venv/Scripts/python.exe -m pip check
           .build-venv/Scripts/python.exe -m pip install --no-build-isolation --no-deps .
           .build-venv/Scripts/python.exe packaging/windows_version.py artifacts-version.txt
-          .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --noupx --name scope-windows-x64 --version-file artifacts-version.txt --icon packaging/scope.ico --collect-data koaf --distpath release-windows packaging/entry.py
+          $versionFile = Join-Path (Get-Location) 'artifacts-version.txt'
+          $icon = (Resolve-Path packaging/scope.ico).Path
+          .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --noupx --name scope-windows-x64 --version-file $versionFile --icon $icon --collect-data koaf --distpath release-windows packaging/entry.py
           .build-venv/Scripts/python.exe -m pip list --format=json | Set-Content -Encoding utf8 release-windows/windows-build-inventory.json
       - name: Verify executable
         shell: pwsh
