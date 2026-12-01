@@ -69,10 +69,14 @@ def check_network() -> list[Finding]:
     if addresses is not None:
         for row in addresses:
             try:
-                address = ipaddress.IPv6Address(str(row.get("IPAddress", "")))
+                raw = row.get("IPAddress")
+                if not isinstance(raw, str):
+                    raise ValueError("Invalid address type")
+                address = ipaddress.IPv6Address(raw)
                 global_count += int(address.is_global and not address.is_multicast)
             except ValueError:
-                continue
+                addresses = None
+                break
     return [
         _observed(
             "NET-001", "Network", "Network adapter inventory", adapters,
@@ -85,8 +89,9 @@ def check_network() -> list[Finding]:
         ),
         _observed(
             "NET-003", "Network", "IPv6 address inventory", addresses,
-            f"Globally scoped address candidates: {global_count}. "
-            "Address presence does not establish external reachability.",
+            ("IPv6 inventory unavailable or malformed. " if addresses is None else
+             f"Globally scoped address candidates: {global_count}. ")
+            + "Address presence does not establish external reachability.",
             review=global_count > 0, empty_ok=True,
         ),
     ]
