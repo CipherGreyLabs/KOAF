@@ -1,0 +1,43 @@
+name: Verify published build provenance
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+
+jobs:
+  verify:
+    name: Independently verify main artifacts
+    if: github.repository_id == '1234240077' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.id == github.repository_id)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify the exact successful main build without publishing
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          RUN_ID=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId,headSha,conclusion --jq '.[0].databaseId // empty')
+          test -n "$RUN_ID"
+          gh run download "$RUN_ID" --name scope-python --dir release-python
+          gh run download "$RUN_ID" --name scope-windows --dir release-windows
+          python3 packaging/verify_release.py release-python python
+          python3 packaging/verify_release.py release-windows windows
+          for artifact in release-python/* release-windows/*; do
+            gh attestation verify "$artifact" --repo "$GH_REPO" \
+              --signer-workflow "$GH_REPO/.github/workflows/ci.yml" \
+              --source-ref refs/heads/main --source-digest "$TARGET" --deny-self-hosted-runners
+          done
+          echo "All seven main release files independently verified. Nothing published."

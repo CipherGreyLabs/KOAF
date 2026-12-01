@@ -5,10 +5,12 @@ import queue
 import re
 import subprocess
 import sys
+import tempfile
 import threading
+from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
-exe = sys.argv[1]
+exe = str(Path(sys.argv[1]).resolve())
 report = subprocess.run(
     [exe, "--audit", "--json"], capture_output=True, timeout=180, check=True,
 )
@@ -17,6 +19,44 @@ assert data["tool"] == "SCOPE" and data["redacted"]
 assert any(f["control_id"] == "WIN-004" for f in data["findings"])
 assert all(f["execution"] == "SKIPPED" for f in data["findings"]
            if f["control_id"].startswith("EXT-"))
+
+# Check the actual release binary, not a mocked CLI, in an empty working directory.
+with tempfile.TemporaryDirectory() as work:
+    version = subprocess.run([exe, "--version"], capture_output=True, timeout=30, check=True)
+    assert version.stdout.strip() == b"0.2.0"
+    strict = subprocess.run(
+        [exe, "--audit", "--json", "--strict"],
+        capture_output=True, timeout=180, cwd=work,
+    )
+    report = json.loads(strict.stdout)
+    controls = [row for row in report["findings"] if row["control_id"]]
+    ids = {row["control_id"] for row in controls}
+    expected = {
+        f"{prefix}-{index:03d}"
+        for prefix, total in (("NET", 3), ("DNS", 4), ("EXT", 3), ("HST", 2),
+                              ("BRW", 12), ("LNX", 5), ("WIN", 6))
+        for index in range(1, total + 1)
+    }
+    assert ids == expected and len(controls) == len(ids)
+    assert report["redacted"] is True
+    assert report["scope"]["external_enabled"] is False
+    assert all(row["execution"] == "NOT_APPLICABLE" for row in controls
+               if row["control_id"].startswith("LNX-"))
+    chosen = [row for row in controls if row["selected"]
+              and row["execution"] != "NOT_APPLICABLE"]
+    if any(row["outcome"] in {"REVIEW", "FAIL"} for row in chosen):
+        expected_exit = 4
+    elif (not any(row["outcome"] == "PASS" for row in chosen)
+          or any(row["outcome"] == "UNKNOWN" or row["execution"] != "COMPLETED"
+                 for row in chosen)):
+        expected_exit = 3
+    else:
+        expected_exit = 0
+    assert strict.returncode == expected_exit
+    assert not list(Path(work).iterdir()), "Default audit wrote files"
+    invalid = subprocess.run([exe, "--gui", "--strict"], capture_output=True, timeout=30)
+    assert invalid.returncode == 2
+    print("Packaged strict CLI, 35 control IDs and no default output files passed")
 
 process = subprocess.Popen(
     [exe, "--gui", "--redact", "--no-browser"],
