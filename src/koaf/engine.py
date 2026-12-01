@@ -14,6 +14,8 @@ from koaf.checks import (
     check_network,
     linux_security,
 )
+from koaf.checks.browser_policy import check_browser_policy
+from koaf.checks.dns import check_dns_policy
 from koaf.controls import normalize_group
 from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 
@@ -39,6 +41,8 @@ class AuditEngine:
             ("external", lambda: check_external(enabled=self.external_enabled), True),
             ("host", windows.check_host if win else check_host, native),
             ("firefox", check_firefox, native),
+            ("browser_policy", check_browser_policy, native),
+            ("dns_policy", windows.check_dns_policy if win else check_dns_policy, native),
             ("windows", windows.check_endpoint, win),
             ("windows_security", windows.check_platform_security, win),
             ("linux_security", linux_security.check_endpoint, system == "Linux"),

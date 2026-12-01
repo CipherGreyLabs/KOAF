@@ -25,6 +25,8 @@ scope --audit --json
 
 The previous `koaf` command still works. The local package is named `scope-assessment`; it is not published on PyPI.
 
+CI also builds a Windows standalone executable and Python wheel/source archive as downloadable candidate artifacts. These are not signed installers or published releases.
+
 ## Supported checks
 
 | Check | Linux | Windows |
@@ -33,6 +35,8 @@ The previous `koaf` command still works. The local package is named `scope-asses
 | IPv6 addresses | iproute2 | NetTCPIP |
 | DNS configuration | resolv.conf and resolvectl | DNS Client |
 | Firefox preferences | Local profile | Local profile |
+| Chrome, Edge and Firefox managed policy keys | Selected policy files | Registry and Firefox policy files |
+| DNS routing and encryption settings | resolvectl | NRPT and DoH mappings |
 | Host identity | Hostname and machine-ID presence | Hostname |
 | Firewall, Defender, BitLocker | Not applicable | PowerShell |
 | Kernel hardening (ASLR, log access, pointer and link restrictions) | procfs | Not applicable |
@@ -50,6 +54,7 @@ Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissio
 - No reports or logs are written automatically. `--log-file` enables local diagnostics; Windows creates a new log with an explicit user and SYSTEM access list. Linux uses a no-follow file handle.
 - Control IDs, outcomes and execution states are included in JSON. Coverage excludes controls that do not apply. Correlation notes are not counted as separate risks.
 - Run another audit from the dashboard. Progress is measured by completed check groups. The last report remains visible during the audit. The last ten summaries and the most recent control-state comparison stay in memory; no report is saved automatically.
+- Save a redacted JSON report and select it as a baseline in a later dashboard session. Only recognized control states are retained in the page.
 - The browser can filter findings by outcome and execution state, show coverage by category, export JSON or print the current view to PDF.
 
 Endpoint checks compare selected settings with reference values. A pass applies only to that setting, not the entire system. SCOPE does not modify system settings or establish that a VPN, DNS configuration or browser policy provides anonymity. Firefox checks report stored preferences, not live policy. Provider classification is heuristic.

@@ -205,7 +205,7 @@ def launch_dashboard(
         redaction_locked=redaction_locked,
         runner=runner,
     )
-    print("SCOPE dashboard (local-only):", server.dashboard_url)
+    print("SCOPE dashboard (local-only):", server.dashboard_url, flush=True)
     print("Press Ctrl+C to close. No report is uploaded or saved automatically.")
     try:
         if open_browser:

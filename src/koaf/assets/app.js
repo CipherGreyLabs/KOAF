@@ -2,6 +2,7 @@
 
 const state = {
   report: null,
+  baseline: null,
   busy: false,
   category: "All",
   severity: "ALL",
@@ -264,6 +265,7 @@ function renderSession() {
     row.append(element("span", "", format(change.before) + " → " + format(change.after)));
     changes.append(row);
   }
+  renderBaseline();
   const list = document.getElementById("historyList");
   list.replaceChildren();
   for (const entry of [...history].reverse()) {
@@ -275,6 +277,68 @@ function renderSession() {
     list.append(row);
   }
 }
+
+function controlStates(items) {
+  const values = new Map();
+  for (const item of items) {
+    if (!item || typeof item.control_id !== "string" ||
+        !/^(NET|DNS|EXT|HST|BRW|LNX|WIN)-[0-9]{3}$/.test(item.control_id)) continue;
+    if (!["PASS", "REVIEW", "FAIL", "UNKNOWN", "INFO"].includes(item.outcome) ||
+        !["HIGH", "MEDIUM", "LOW", "INFO"].includes(item.severity) ||
+        !["COMPLETED", "SKIPPED", "ERROR", "NOT_APPLICABLE"].includes(item.execution)) continue;
+    if (values.has(item.control_id)) throw new Error("Duplicate control ID.");
+    values.set(item.control_id, [item.outcome, item.severity, item.execution].join(" / "));
+  }
+  return values;
+}
+
+function renderBaseline() {
+  const list = document.getElementById("baselineChanges");
+  list.replaceChildren();
+  if (!state.baseline || !state.report) return;
+  const current = controlStates(state.report.findings);
+  let count = 0;
+  for (const id of [...new Set([...state.baseline.keys(), ...current.keys()])].sort()) {
+    const before = state.baseline.get(id) || "Not reported";
+    const after = current.get(id) || "Not reported";
+    if (before === after) continue;
+    count += 1;
+    const row = element("div", "session-row");
+    row.append(element("strong", "", id));
+    row.append(element("span", "", before + " → " + after));
+    list.append(row);
+  }
+  setText("baselineStatus", count + " control-state changes compared with the selected report.");
+}
+
+document.getElementById("baselineInput").addEventListener("change", async (event) => {
+  const input = event.target;
+  const file = input.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 2_000_000) throw new Error("Report exceeds the 2 MB import limit.");
+    const report = JSON.parse(await file.text());
+    if (report.tool !== "SCOPE" || report.schema_version !== "1.0" ||
+        report.redacted !== true || !Array.isArray(report.findings) ||
+        report.findings.length > 500) throw new Error("Select a redacted SCOPE JSON report.");
+    const values = controlStates(report.findings);
+    if (!values.size) throw new Error("No recognized control states in the report.");
+    state.baseline = values;
+    renderBaseline();
+  } catch (error) {
+    state.baseline = null;
+    renderBaseline();
+    setText("baselineStatus", "Could not import a valid redacted SCOPE report.");
+  } finally {
+    input.value = "";
+  }
+});
+
+document.getElementById("clearBaseline").addEventListener("click", () => {
+  state.baseline = null;
+  renderBaseline();
+  setText("baselineStatus", "No baseline selected.");
+});
 
 async function followAudit() {
   while (state.report.audit.state === "running") {

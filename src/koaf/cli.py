@@ -28,6 +28,10 @@ def parse_args() -> argparse.Namespace:
         "--gui", action="store_true", help="Open the local, private interactive audit dashboard."
     )
 
+    parser.add_argument(
+        "--no-browser", action="store_true", help="With --gui, print the local URL only."
+    )
+
     external_group = parser.add_mutually_exclusive_group()
     external_group.add_argument(
         "--external",
@@ -146,6 +150,9 @@ def render_json(findings: list[Finding], alerts: list[Finding], redact: bool) ->
 def main() -> int:
     args = parse_args()
     console = Console(stderr=args.json)
+    if args.no_browser and not args.gui:
+        console.print("[red]--no-browser requires --gui.[/red]")
+        return 2
     if args.gui and args.show_sensitive:
         console.print("[red]Use the reveal button to show identifiers in GUI mode.[/red]")
         return 2
@@ -188,6 +195,7 @@ def main() -> int:
             external_enabled=external_enabled,
             redaction_locked=args.redact,
             runner=engine.run,
+            open_browser=not args.no_browser,
         )
         return 0
 
