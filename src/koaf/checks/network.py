@@ -196,38 +196,61 @@ def check_network() -> list[Finding]:
     ipv4_routes = _json_rows(["ip", "-j", "route", "show", "table", "all"])
     ipv6_routes = _json_rows(["ip", "-j", "-6", "route", "show", "table", "all"])
     kinds = {"tun", "tap", "wireguard", "ppp"}
+    interface_invalid = any(
+        not isinstance(item.get("ifname"), str)
+        or ("linkinfo" in item and (
+            not isinstance(item["linkinfo"], dict)
+            or not isinstance(item["linkinfo"].get("info_kind"), str)
+        ))
+        for item in interfaces
+    )
     observed_tunnel = any(
-        item.get("linkinfo", {}).get("info_kind") in kinds
-        for item in interfaces if isinstance(item.get("linkinfo"), dict)
+        isinstance(item.get("linkinfo"), dict)
+        and isinstance(item["linkinfo"].get("info_kind"), str)
+        and item["linkinfo"]["info_kind"] in kinds
+        for item in interfaces
     )
     candidates = []
+    addresses_invalid = interface_invalid
     for interface in interfaces:
-        records = interface.get("addr_info", [])
+        records = interface.get("addr_info")
         if not isinstance(records, list):
+            addresses_invalid = True
             continue
         for record in records:
-            if not isinstance(record, dict) or record.get("family") != "inet6":
+            if not isinstance(record, dict) or not isinstance(record.get("family"), str):
+                addresses_invalid = True
+                continue
+            if record["family"] != "inet6":
                 continue
             try:
-                address = ipaddress.IPv6Address(record.get("local", ""))
-            except (TypeError, ValueError):
+                raw = record.get("local")
+                if not isinstance(raw, str):
+                    raise ValueError("Invalid address type")
+                address = ipaddress.IPv6Address(raw)
+            except ValueError:
+                addresses_invalid = True
                 continue
             if address.is_global and not address.is_multicast:
                 candidates.append(str(address))
 
     def defaults(routes: list[dict] | None) -> list[dict] | None:
-        if routes is None:
+        if routes is None or any(not isinstance(r.get("dst"), str) for r in routes):
             return None
-        return [r for r in routes if r.get("dst") == "default"]
+        return [r for r in routes if r["dst"] == "default"]
 
     v4, v6 = defaults(ipv4_routes), defaults(ipv6_routes)
     return [
         Finding(
             "Network", "Network interface inventory",
-            "Tunnel-type interface observed" if observed_tunnel else "No tunnel type observed",
+            "Interface data incomplete" if interface_invalid else (
+                "Tunnel-type interface observed" if observed_tunnel else "No tunnel type observed"
+            ),
             Severity.INFO,
             "Interface type is an observation, not proof of tunnel operation.",
             control_id="NET-001",
+            outcome=CheckOutcome.UNKNOWN if interface_invalid else CheckOutcome.INFO,
+            execution=ExecutionState.ERROR if interface_invalid else ExecutionState.COMPLETED,
         ),
         Finding(
             "Network", "Default route",
@@ -241,15 +264,19 @@ def check_network() -> list[Finding]:
         ),
         Finding(
             "Network", "IPv6 exposure",
-            f"{len(candidates)} global address candidate(s); "
-            + ("routing unavailable" if v6 is None else f"{len(v6)} default route(s)"),
-            Severity.MEDIUM if candidates and v6 is not None else Severity.INFO,
+            ("Address data incomplete" if addresses_invalid else (
+                f"{len(candidates)} global address candidate(s); "
+                + ("routing unavailable" if v6 is None else f"{len(v6)} default route(s)")
+            )),
+            Severity.MEDIUM if candidates and v6 is not None and not addresses_invalid
+            else Severity.INFO,
             "Global address classification does not establish external reachability.",
             evidence=json.dumps({"addresses": candidates, "routes": v6}),
             sensitive_evidence=True, control_id="NET-003",
-            execution=ExecutionState.ERROR if v6 is None else ExecutionState.COMPLETED,
+            execution=(ExecutionState.ERROR if v6 is None or addresses_invalid
+                       else ExecutionState.COMPLETED),
             outcome=(
-                CheckOutcome.UNKNOWN if v6 is None else
+                CheckOutcome.UNKNOWN if v6 is None or addresses_invalid else
                 CheckOutcome.REVIEW if candidates else CheckOutcome.INFO
             ),
         ),
