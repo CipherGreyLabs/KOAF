@@ -222,6 +222,7 @@ def main() -> None:
                 "Completed audit #2", timeout=10000,
             )
             expect(desktop.locator("#findingCount")).to_have_text("(1)")
+            expect(desktop.locator("#heroTitle")).to_have_text("No controls evaluated")
             expect(desktop.locator("#changeList")).to_contain_text("NET-001")
             expect(desktop.locator("#historyList")).to_contain_text("Audit #1")
             expect(desktop.locator("#historyList")).to_contain_text("Audit #2")
