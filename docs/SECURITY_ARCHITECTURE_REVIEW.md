@@ -22,7 +22,7 @@ File logging is optional. Linux uses descriptor-relative no-follow file opening.
 - Firefox custom profile paths outside the standard root, linked components and non-fixed Windows drives are rejected. This is path validation, not race-free filesystem isolation.
 - Stored Firefox preferences do not represent enterprise policy, browser defaults or live runtime state.
 - A failed external lookup does not prove that egress is unavailable. Provider classification is based on metadata and can be wrong.
-- The command helper caps combined captured output at 2 MB. On Linux it uses fixed system paths for network commands and terminates the process group on timeout or output overflow. Windows direct-child cleanup remains a limitation.
+- The command helper caps combined captured output at 2 MB. On Linux it uses fixed system paths for network commands and terminates the process group on timeout or output overflow. Windows starts collectors suspended, assigns them to a kill-on-close Job Object and then resumes them. Optional external lookups use disposable workers with a five-second response deadline and bounded cleanup. Neither mechanism is an arbitrary-code sandbox.
 - CI includes an offline non-root Kali container, not a desktop or VM. The Windows runner does not establish behavior for every Windows edition or permission level.
 
 ## Before release
