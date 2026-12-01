@@ -17,7 +17,12 @@ The dashboard screenshot shows the running application with fictional test findi
 
 ## Install
 
-The Python package requires Python 3.10 or later. When a preview is available on [GitHub Releases](https://github.com/CipherGreyLabs/SCOPE/releases), install the wheel in a virtual environment or download the standalone Windows x64 executable. The executable is unsigned.
+For Windows, download the portable executable or installer from [GitHub
+Releases](https://github.com/CipherGreyLabs/SCOPE/releases). Double-click SCOPE
+to start the assessment and open the local dashboard. See the
+[Windows guide](docs/WINDOWS.md) for portable, installer and command-line use.
+
+For Python 3.10 or later, install the wheel in a virtual environment.
 
 To install from source:
 
@@ -37,13 +42,24 @@ scope --audit --json --strict
 scope --gui --redact
 ```
 
-The previous `koaf` command still works. The local package is named `scope-assessment`; it is not published on PyPI.
+The previous `koaf` command still works. The Windows bundle also includes
+`scope-cli-x64.exe`, which provides the same command-line options without
+requiring Python. The local package is named `scope-assessment`; it is not
+published on PyPI.
+
+For Windows automation, run `scope-cli-x64.exe --audit --json` or
+`scope-cli-x64.exe --audit --json --strict`. The desktop executable opens the
+dashboard by default.
 
 To uninstall a Python installation, run `python -m pip uninstall scope-assessment`
 in the environment where you installed it. To remove the standalone executable,
 delete the downloaded file.
 
-CI also builds a Windows standalone executable and Python wheel/source archive as downloadable candidate artifacts. Build dependencies are pinned. The v0.2.0 preview executable is unsigned. See the [code signing policy](docs/CODE_SIGNING.md) and [release checklist](docs/RELEASE_CANDIDATE.md).
+CI also builds a Windows desktop executable, console client, per-user installer
+and Python wheel/source archive as downloadable candidate artifacts. Build
+dependencies are pinned. The v0.2.0 preview executable is unsigned. See the
+[code signing policy](docs/CODE_SIGNING.md) and [release
+checklist](docs/RELEASE_CANDIDATE.md).
 
 ## Supported checks
 
@@ -66,7 +82,8 @@ Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissio
 ## Reports and privacy
 
 - Terminal and JSON reports hide sensitive values by default. Use `--show-sensitive` only when you need the original values.
-- The GUI starts redacted. `--gui --redact` disables the reveal action for the session.
+- The GUI starts redacted. The Windows desktop app can reveal selected values
+  in the local dashboard. Add `--redact` to lock that action for the session.
 - The dashboard runs on loopback with bundled assets. Its private session URL is not intended for sharing.
 - External requests to ipify and ipinfo require `--external`. These services receive the IP address visible to them; the system's proxy settings may affect the observation.
 - No reports or logs are written automatically. `--log-file` enables local diagnostics; Windows creates a new log with an explicit user and SYSTEM access list. Linux uses a no-follow file handle.

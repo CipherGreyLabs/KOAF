@@ -40,13 +40,13 @@ def run_cmd(
     job = None
     creationflags = 0
     if os.name == "nt":
-        from koaf.windows_job import CREATE_SUSPENDED, WindowsJob
+        from koaf.windows_job import CREATE_NO_WINDOW, CREATE_SUSPENDED, WindowsJob
 
         try:
             job = WindowsJob()
         except OSError:
             return CmdResult(1, "", "Windows process containment unavailable")
-        creationflags = CREATE_SUSPENDED
+        creationflags = CREATE_SUSPENDED | CREATE_NO_WINDOW
     try:
         process = subprocess.Popen(  # nosec B603
             argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

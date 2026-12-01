@@ -59,12 +59,13 @@ jobs:
           if ($env:SIGNER_THUMBPRINT -notmatch '^[0-9A-Fa-f]{40}$') {
             throw 'Configure the approved Authenticode signer thumbprint before publishing.'
           }
-          $exe = 'release-windows/scope-windows-x64.exe'
-          $signature = Get-AuthenticodeSignature -LiteralPath $exe
-          if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
-              $signature.SignerCertificate.Thumbprint -ne $env:SIGNER_THUMBPRINT -or
-              !$signature.TimeStamperCertificate) {
-            throw 'The Windows executable must have a valid, timestamped signature from the approved signer.'
+          foreach ($exe in @('release-windows/scope-windows-x64.exe', 'release-windows/scope-cli-x64.exe', 'release-windows/SCOPE-Setup-x64.exe')) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $exe
+            if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
+                $signature.SignerCertificate.Thumbprint -ne $env:SIGNER_THUMBPRINT -or
+                !$signature.TimeStamperCertificate) {
+              throw "The Windows executable must have a valid, timestamped signature: $exe"
+            }
           }
       - name: Publish new release
         run: |
@@ -84,7 +85,7 @@ jobs:
             --notes-file docs/RELEASE_NOTES_0.2.1.md \
             release-python/* release-windows/*
           # A failed upload leaves a draft for inspection, not a partial public release.
-          EXPECTED=$(printf '%s\n' SHA256SUMS-python SHA256SUMS-windows runtime-dependencies.cdx.json scope_assessment-0.2.1-py3-none-any.whl scope_assessment-0.2.1.tar.gz scope-windows-x64.exe windows-build-inventory.json | sort)
+          EXPECTED=$(printf '%s\n' SHA256SUMS-python SHA256SUMS-windows runtime-dependencies.cdx.json scope_assessment-0.2.1-py3-none-any.whl scope_assessment-0.2.1.tar.gz scope-windows-x64.exe scope-cli-x64.exe SCOPE-Setup-x64.exe windows-build-inventory.json | sort)
           ACTUAL=$(gh release view "$VERSION" --json assets --jq '.assets[].name' | sort)
           test "$ACTUAL" = "$EXPECTED"
           # Verify the uploaded bytes before making the draft public.

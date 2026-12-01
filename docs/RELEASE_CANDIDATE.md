@@ -11,11 +11,13 @@ new version number, a public tag or a stable release.
 - The aggregate check, dependency lock validation, dependency audit, static
   checks, tracked-source and Git history scan succeed.
 - The source archive rebuilds an identical wheel in the same CI environment.
-- The Windows executable passes its CLI, dashboard and strict exit code smoke
-  tests; the separate frozen offline worker probe passes.
-- The Python and Windows artifact directories contain the expected seven
+- The Windows desktop executable passes no-argument graphical startup and
+  duplicate-launch checks. The console client passes CLI, dashboard and strict
+  exit-code smoke tests. The installer passes per-user install, shortcut launch
+  and uninstall checks. The separate frozen offline worker probe passes.
+- The Python and Windows artifact directories contain the expected nine
   files in total, with matching checksums.
-- Build attestations are generated and independently verified for all seven
+- Build attestations are generated and independently verified for all nine
   files against the exact main source commit and CI workflow.
 
 Use the successful push run on main as the artifact source. A pull request
@@ -26,7 +28,7 @@ build or a successful run for another commit is not a substitute.
 | Artifact | Files |
 | --- | --- |
 | scope-python | Python wheel, source archive, runtime SBOM, SHA256SUMS |
-| scope-windows | Windows executable, build inventory, SHA256SUMS |
+| scope-windows | Desktop executable, console client, installer, build inventory, SHA256SUMS |
 
 The checksum files are renamed for a future GitHub release so they do not
 collide. Their content must remain unchanged.
@@ -44,9 +46,11 @@ collide. Their content must remain unchanged.
   draft, checks the uploaded bytes and then publishes a prerelease.
 
 For v0.2.1 publication, require trusted timestamped Authenticode on the exact
-tested and attested executable. Record the Defender Antivirus and SmartScreen
-results separately on a clean Windows standard account with Mark of the Web
-preserved. See the [code signing policy](CODE_SIGNING.md).
+tested and attested desktop executable, console client and installer. Record
+the Defender Antivirus and SmartScreen results separately on a clean Windows
+standard account for both the portable download and installer. Preserve Mark
+of the Web during the download test. See the [code signing
+policy](CODE_SIGNING.md).
 
 Live external lookups are opt-in and
 their providers can be unavailable. Report redaction is not a DLP guarantee.

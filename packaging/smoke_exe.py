@@ -10,7 +10,10 @@ import threading
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
+import pefile
+
 exe = str(Path(sys.argv[1]).resolve())
+assert pefile.PE(exe).OPTIONAL_HEADER.Subsystem == 3, "CLI executable needs a console subsystem"
 report = subprocess.run(
     [exe, "--audit", "--json"], capture_output=True, timeout=180, check=True,
 )

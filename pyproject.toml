@@ -16,6 +16,7 @@ keywords = ["windows", "linux", "privacy", "opsec", "audit", "security"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
+    "Environment :: Win32 (MS Windows)",
     "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
     "Operating System :: Microsoft :: Windows",
@@ -53,7 +54,7 @@ koaf = "koaf.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-koaf = ["assets/*.html", "assets/*.css", "assets/*.js", "assets/*.json"]
+koaf = ["assets/*.html", "assets/*.css", "assets/*.js", "assets/*.json", "assets/*.png", "assets/*.ico"]
 
 [tool.ruff]
 line-length = 100
