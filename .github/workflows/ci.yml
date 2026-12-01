@@ -62,6 +62,7 @@ jobs:
               "koaf/assets/index.html",
               "koaf/assets/app.css",
               "koaf/assets/app.js",
+              "koaf/assets/report.schema.json",
           }
           assert required <= contents, f"Dashboard resources missing: {required - contents}"
           PY
@@ -234,3 +235,35 @@ jobs:
           path: release-windows/
           if-no-files-found: error
           retention-days: 14
+
+  provenance:
+    name: Attest tested release artifacts
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1234240077'
+    needs: [test, dashboard-browser, windows-smoke, kali-smoke, package-python, package-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Download and verify this run's artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name scope-python --dir release-python
+          gh run download "$GITHUB_RUN_ID" --name scope-windows --dir release-windows
+          python3 packaging/verify_release.py release-python python
+          python3 packaging/verify_release.py release-windows windows
+      - name: Attest Python artifacts
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
+        with:
+          subject-path: release-python/*
+      - name: Attest Windows artifacts
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
+        with:
+          subject-path: release-windows/*
