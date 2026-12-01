@@ -200,7 +200,8 @@ def check_network() -> list[Finding]:
         not isinstance(item.get("ifname"), str)
         or ("linkinfo" in item and (
             not isinstance(item["linkinfo"], dict)
-            or not isinstance(item["linkinfo"].get("info_kind"), str)
+            or ("info_kind" in item["linkinfo"]
+                and not isinstance(item["linkinfo"]["info_kind"], str))
         ))
         for item in interfaces
     )
