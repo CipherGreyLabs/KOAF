@@ -22,6 +22,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      attestations: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -42,6 +43,11 @@ jobs:
           gh run download "$RUN_ID" --name scope-windows --dir release-windows
           python3 packaging/verify_release.py release-python python
           python3 packaging/verify_release.py release-windows windows
+          for artifact in release-python/* release-windows/*; do
+            gh attestation verify "$artifact" --repo "$GH_REPO" \
+              --signer-workflow "$GH_REPO/.github/workflows/ci.yml" \
+              --source-ref refs/heads/main --source-digest "$TARGET" --deny-self-hosted-runners
+          done
       - name: Publish new release
         run: |
           set -euo pipefail
