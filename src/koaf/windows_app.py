@@ -152,10 +152,11 @@ class ScopeWindow:  # pragma: no cover - exercised by the packaged GUI smoke tes
         self._action = "none"
         self._build()
         self.root.update_idletasks()
-        width, height = 650, 455
+        width = self.root.winfo_reqwidth()
+        height = self.root.winfo_reqheight()
         left = max(0, (self.root.winfo_screenwidth() - width) // 2)
         top = max(0, (self.root.winfo_screenheight() - height) // 2)
-        self.root.geometry(f"{width}x{height}+{left}+{top}")
+        self.root.geometry(f"+{left}+{top}")
         self.root.deiconify()
         self.root.after(80, self._poll)
         self._start()
@@ -192,7 +193,7 @@ class ScopeWindow:  # pragma: no cover - exercised by the packaged GUI smoke tes
         self._status = tk.StringVar(value="Preparing the local assessment…")
         tk.Label(
             panel, textvariable=self._status, font=("Segoe UI", 11),
-            fg=_MUTED, bg=_PANEL, anchor="w",
+            fg=_MUTED, bg=_PANEL, anchor="w", justify="left", wraplength=540,
         ).pack(fill="x", pady=(6, 14))
         style = ttk.Style(self.root)
         if "clam" in style.theme_names():
