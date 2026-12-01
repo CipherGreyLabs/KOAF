@@ -4,6 +4,14 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any
 
+# Protect known identifier-bearing fields even if a collector omits a flag.
+_IDENTIFIER_STATUS = frozenset({"HST-001", "BRW-001", "EXT-001", "EXT-003"})
+_PRIVATE_EVIDENCE = frozenset({
+    "NET-001", "NET-002", "NET-003", "DNS-001", "DNS-002", "DNS-003", "DNS-004",
+    "EXT-001", "EXT-002", "EXT-003", "HST-001", "BRW-001",
+    "WIN-001", "WIN-002", "WIN-003",
+})
+
 
 class Severity(str, Enum):
     INFO = "INFO"
@@ -45,17 +53,20 @@ class Finding:
     selected: bool = True
 
     def redacted(self) -> Finding:
-        if not self.sensitive and not self.sensitive_evidence:
+        hide_status = self.sensitive or self.category == "Engine" or (
+            self.control_id in _IDENTIFIER_STATUS
+            and self.execution == ExecutionState.COMPLETED
+            and self.outcome != CheckOutcome.UNKNOWN
+        )
+        hide_evidence = hide_status or self.sensitive_evidence or (
+            self.control_id in _PRIVATE_EVIDENCE or self.category == "Engine"
+        )
+        if not hide_status and not hide_evidence:
             return self
-
         return replace(
             self,
-            status="REDACTED" if self.sensitive else self.status,
-            evidence=(
-                "REDACTED"
-                if self.evidence and (self.sensitive or self.sensitive_evidence)
-                else self.evidence
-            ),
+            status="REDACTED" if hide_status else self.status,
+            evidence="REDACTED" if self.evidence and hide_evidence else self.evidence,
         )
 
     def to_dict(self, redact: bool = False) -> dict[str, Any]:
