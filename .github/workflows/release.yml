@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Confirm release version (v0.2.0)
+        description: Confirm release version (v0.2.1)
         required: true
         type: string
 
@@ -18,7 +18,10 @@ concurrency:
 jobs:
   publish:
     if: github.repository_id == '1234240077' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: write
       actions: read
@@ -28,6 +31,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ inputs.version }}
       TARGET: ${{ github.sha }}
+      SIGNER_THUMBPRINT: ${{ vars.SCOPE_WINDOWS_SIGNER_THUMBPRINT }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -36,18 +40,32 @@ jobs:
       - name: Find tested main build
         run: |
           set -euo pipefail
-          test "$VERSION" = v0.2.0
+          test "$VERSION" = v0.2.1
           RUN_ID=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId,headSha,conclusion --jq '.[0].databaseId // empty')
           test -n "$RUN_ID"
           gh run download "$RUN_ID" --name scope-python --dir release-python
           gh run download "$RUN_ID" --name scope-windows --dir release-windows
-          python3 packaging/verify_release.py release-python python
-          python3 packaging/verify_release.py release-windows windows
+          python packaging/verify_release.py release-python python
+          python packaging/verify_release.py release-windows windows
           for artifact in release-python/* release-windows/*; do
             gh attestation verify "$artifact" --repo "$GH_REPO" \
               --signer-workflow "$GH_REPO/.github/workflows/ci.yml" \
               --source-ref refs/heads/main --source-digest "$TARGET" --deny-self-hosted-runners
           done
+      - name: Require trusted Windows release signature
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:SIGNER_THUMBPRINT -notmatch '^[0-9A-Fa-f]{40}$') {
+            throw 'Configure the approved Authenticode signer thumbprint before publishing.'
+          }
+          $exe = 'release-windows/scope-windows-x64.exe'
+          $signature = Get-AuthenticodeSignature -LiteralPath $exe
+          if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
+              $signature.SignerCertificate.Thumbprint -ne $env:SIGNER_THUMBPRINT -or
+              !$signature.TimeStamperCertificate) {
+            throw 'The Windows executable must have a valid, timestamped signature from the approved signer.'
+          }
       - name: Publish new release
         run: |
           set -euo pipefail
@@ -62,11 +80,11 @@ jobs:
           fi
           mv release-python/SHA256SUMS release-python/SHA256SUMS-python
           mv release-windows/SHA256SUMS release-windows/SHA256SUMS-windows
-          gh release create "$VERSION" --target "$TARGET" --title "SCOPE v0.2.0 — Public Preview" --draft --prerelease \
-            --notes-file docs/RELEASE_NOTES_0.2.0.md \
+          gh release create "$VERSION" --target "$TARGET" --title "SCOPE v0.2.1 — Public Preview" --draft --prerelease \
+            --notes-file docs/RELEASE_NOTES_0.2.1.md \
             release-python/* release-windows/*
           # A failed upload leaves a draft for inspection, not a partial public release.
-          EXPECTED=$(printf '%s\n' SHA256SUMS-python SHA256SUMS-windows runtime-dependencies.cdx.json scope_assessment-0.2.0-py3-none-any.whl scope_assessment-0.2.0.tar.gz scope-windows-x64.exe windows-build-inventory.json | sort)
+          EXPECTED=$(printf '%s\n' SHA256SUMS-python SHA256SUMS-windows runtime-dependencies.cdx.json scope_assessment-0.2.1-py3-none-any.whl scope_assessment-0.2.1.tar.gz scope-windows-x64.exe windows-build-inventory.json | sort)
           ACTUAL=$(gh release view "$VERSION" --json assets --jq '.assets[].name' | sort)
           test "$ACTUAL" = "$EXPECTED"
           # Verify the uploaded bytes before making the draft public.

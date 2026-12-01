@@ -1,6 +1,11 @@
 # Changelog
 
-## v0.2.0 (unreleased)
+## v0.2.1 (unreleased)
+
+- Add Windows executable identity, version metadata and the SCOPE icon.
+- Require a trusted, timestamped Authenticode signature for publication.
+
+## v0.2.0 (public preview)
 
 ### Fixes
 

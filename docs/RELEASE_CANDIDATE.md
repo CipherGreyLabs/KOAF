@@ -1,6 +1,6 @@
-# SCOPE v0.2.0 release candidate
+# SCOPE v0.2.1 release candidate
 
-This is the qualification checklist for the existing 0.2.0 package version.
+This is the qualification checklist for the existing 0.2.1 package version.
 A release candidate is an exact main commit and its tested CI artifacts, not a
 new version number, a public tag or a stable release.
 
@@ -43,7 +43,12 @@ collide. Their content must remain unchanged.
   It verifies the exact successful main build and its attestations, creates a
   draft, checks the uploaded bytes and then publishes a prerelease.
 
-The Windows executable is unsigned. Live external lookups are opt-in and
+For v0.2.1 publication, require trusted timestamped Authenticode on the exact
+tested and attested executable. Record the Defender Antivirus and SmartScreen
+results separately on a clean Windows standard account with Mark of the Web
+preserved. See the [code signing policy](CODE_SIGNING.md).
+
+Live external lookups are opt-in and
 their providers can be unavailable. Report redaction is not a DLP guarantee.
 Closing a session releases retained report references; it does not guarantee
 physical memory zeroization. No independent external security audit has been

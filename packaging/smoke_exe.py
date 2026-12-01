@@ -23,7 +23,7 @@ assert all(f["execution"] == "SKIPPED" for f in data["findings"]
 # Check the actual release binary, not a mocked CLI, in an empty working directory.
 with tempfile.TemporaryDirectory() as work:
     version = subprocess.run([exe, "--version"], capture_output=True, timeout=30, check=True)
-    assert version.stdout.strip() == b"0.2.0"
+    assert version.stdout.strip() == b"0.2.1"
     strict = subprocess.run(
         [exe, "--audit", "--json", "--strict"],
         capture_output=True, timeout=180, cwd=work,
