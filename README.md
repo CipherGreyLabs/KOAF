@@ -21,6 +21,7 @@ python -m pip install .
 scope --audit
 scope --gui
 scope --audit --json
+scope --audit --json --strict
 ```
 
 The previous `koaf` command still works. The local package is named `scope-assessment`; it is not published on PyPI.
@@ -52,6 +53,7 @@ Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissio
 - The dashboard runs on loopback with bundled assets. Its private session URL is not intended for sharing.
 - External requests to ipify and ipinfo require `--external`. These services receive the IP address visible to them; the system's proxy settings may affect the observation.
 - No reports or logs are written automatically. `--log-file` enables local diagnostics; Windows creates a new log with an explicit user and SYSTEM access list. Linux uses a no-follow file handle.
+- Use `--strict` in CLI automation to return exit 3 for selected unknown controls or exit 4 for review/fail outcomes (takes precedence). Default exit behavior is unchanged.
 - Control IDs, outcomes and execution states are included in JSON. Coverage separates selected, attempted, observed and evaluated controls from opt-outs. The legacy applicable-control totals are retained. Correlation notes are not counted as separate risks.
 - Run another audit from the dashboard. Progress is measured by completed check groups. The last report remains visible during the audit. The last ten summaries and the most recent control-state comparison stay in memory; no report is saved automatically.
 - Save a redacted JSON report and select it as a baseline in a later dashboard session. Only recognized control states are retained in the page. Reports must have matching platform and external-check scope.
