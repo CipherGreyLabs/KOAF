@@ -2,7 +2,10 @@
 
 **Security Configuration & Operational Privacy Evaluation**
 
-![SCOPE by CipherGreyLabs. Inspect, assess, report.](docs/brand/github-readme.png)
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/github-readme-mobile.png">
+  <img src="docs/brand/github-readme.png" alt="SCOPE by CipherGreyLabs. Inspect, assess, report.">
+</picture>
 
 SCOPE is a read-only security and privacy assessment tool for Windows and Linux. Use it to review a workstation's network, DNS, browser and endpoint settings or compare two local assessments. Its 35 controls span both platforms. Each run distinguishes observed settings, unavailable evidence and controls that do not apply.
 
