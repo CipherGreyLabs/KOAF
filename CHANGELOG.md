@@ -3,6 +3,14 @@
 ## v0.2.1 (unreleased)
 
 - Add Windows executable identity, version metadata and the SCOPE icon.
+- Open the local dashboard automatically when the Windows desktop app starts
+  without arguments.
+- Add a graphical startup and recovery window, including browser retry and
+  single-instance handling.
+- Provide a separate Windows console client for CLI and automation workflows.
+- Add a per-user Windows installer with Start Menu integration, an optional
+  desktop shortcut and clean uninstallation.
+- Suppress console windows for read-only Windows collector processes.
 - Require a trusted, timestamped Authenticode signature for publication.
 
 ## v0.2.0 (public preview)

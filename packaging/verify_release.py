@@ -13,6 +13,8 @@ EXPECTED = {
     },
     "windows": {
         "scope-windows-x64.exe",
+        "scope-cli-x64.exe",
+        "SCOPE-Setup-x64.exe",
         "windows-build-inventory.json",
     },
 }

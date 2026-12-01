@@ -9,9 +9,10 @@ release authority approves each signing request. Maintainers with signing access
 must use multi-factor authentication on GitHub and the signing service. The
 signing service must verify the protected GitHub repository and build origin.
 
-Sign the SCOPE executable from the reviewed build, with a trusted timestamp.
-Store the submission credential as a restricted GitHub Actions secret and keep
-the private key with the signing provider. Record the approved certificate
+Sign the SCOPE desktop executable, console client and installer from the
+reviewed build, with a trusted timestamp. Store the submission credential as a
+restricted GitHub Actions secret and keep the private key with the signing
+provider. Record the approved certificate
 thumbprint as `SCOPE_WINDOWS_SIGNER_THUMBPRINT`. Review certificate rotations
 against the provider's records before changing that value.
 

@@ -58,4 +58,4 @@ jobs:
               --signer-workflow "$GH_REPO/.github/workflows/ci.yml" \
               --source-ref refs/heads/main --source-digest "$TARGET" --deny-self-hosted-runners
           done
-          echo "All seven main release files independently verified. Nothing published."
+          echo "All nine main release files independently verified. Nothing published."

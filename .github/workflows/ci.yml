@@ -243,10 +243,10 @@ jobs:
           retention-days: 14
 
   package-windows:
-    name: Windows standalone executable
+    name: Windows distributions
     needs: dependency-audit
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -263,23 +263,57 @@ jobs:
           .build-venv/Scripts/python.exe -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/windows-requirements.lock
           .build-venv/Scripts/python.exe -m pip check
           .build-venv/Scripts/python.exe -m pip install --no-build-isolation --no-deps .
-          .build-venv/Scripts/python.exe packaging/windows_version.py artifacts-version.txt
-          $versionFile = Join-Path (Get-Location) 'artifacts-version.txt'
+          .build-venv/Scripts/python.exe packaging/windows_version.py artifacts-gui-version.txt scope-windows-x64.exe "SCOPE security and privacy assessment"
+          .build-venv/Scripts/python.exe packaging/windows_version.py artifacts-cli-version.txt scope-cli-x64.exe "SCOPE command-line assessment"
+          $guiVersion = Join-Path (Get-Location) 'artifacts-gui-version.txt'
+          $cliVersion = Join-Path (Get-Location) 'artifacts-cli-version.txt'
           $icon = (Resolve-Path packaging/scope.ico).Path
-          .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --noupx --name scope-windows-x64 --version-file $versionFile --icon $icon --collect-data koaf --distpath release-windows packaging/entry.py
+          .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --windowed --noupx --name scope-windows-x64 --version-file $guiVersion --icon $icon --collect-data koaf --distpath release-windows packaging/windows_gui_entry.py
+          .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --console --noupx --name scope-cli-x64 --version-file $cliVersion --icon $icon --collect-data koaf --distpath release-windows packaging/entry.py
           .build-venv/Scripts/python.exe -m pip list --format=json | Set-Content -Encoding utf8 release-windows/windows-build-inventory.json
       - name: Verify executable
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $info = (Get-Item release-windows/scope-windows-x64.exe).VersionInfo
-          if ($info.ProductName -cne 'SCOPE' -or $info.CompanyName -cne 'CipherGreyLabs' -or
-              $info.FileVersion -cne '0.2.1' -or $info.ProductVersion -cne '0.2.1' -or
-              $info.OriginalFilename -cne 'scope-windows-x64.exe') {
+          $gui = (Get-Item release-windows/scope-windows-x64.exe).VersionInfo
+          $cli = (Get-Item release-windows/scope-cli-x64.exe).VersionInfo
+          if ($gui.ProductName -cne 'SCOPE' -or $gui.CompanyName -cne 'CipherGreyLabs' -or
+              $gui.FileVersion -cne '0.2.1' -or $gui.ProductVersion -cne '0.2.1' -or
+              $gui.OriginalFilename -cne 'scope-windows-x64.exe' -or
+              $cli.ProductName -cne 'SCOPE' -or $cli.CompanyName -cne 'CipherGreyLabs' -or
+              $cli.FileVersion -cne '0.2.1' -or $cli.ProductVersion -cne '0.2.1' -or
+              $cli.OriginalFilename -cne 'scope-cli-x64.exe') {
             throw 'Windows executable version resource does not match the release'
           }
-          python packaging/smoke_exe.py release-windows/scope-windows-x64.exe
+          .build-venv/Scripts/python.exe packaging/smoke_exe.py release-windows/scope-cli-x64.exe
+          .build-venv/Scripts/python.exe packaging/smoke_gui.py release-windows/scope-windows-x64.exe
+          $innoSetup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $innoSetup
+          $innoHash = (Get-FileHash $innoSetup -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($innoHash -ne '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732') {
+            throw 'Inno Setup installer hash mismatch'
+          }
+          $innoDir = Join-Path $env:RUNNER_TEMP 'InnoSetup-6.7.3'
+          $innoProcess = Start-Process -FilePath $innoSetup -Wait -PassThru -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$innoDir"
+          )
+          if ($innoProcess.ExitCode -ne 0) {
+            throw 'Inno Setup installation failed'
+          }
+          & (Join-Path $innoDir 'ISCC.exe') packaging/inno/SCOPE.iss
+          if ($LASTEXITCODE -ne 0) {
+            throw 'SCOPE installer build failed'
+          }
+          $setup = (Get-Item release-windows/SCOPE-Setup-x64.exe).VersionInfo
+          if ($setup.ProductName.Trim() -cne 'SCOPE' -or
+              $setup.CompanyName.Trim() -cne 'CipherGreyLabs' -or
+              $setup.FileVersion.Trim() -cne '0.2.1.0' -or
+              $setup.ProductVersion.Trim() -cne '0.2.1' -or
+              $setup.OriginalFilename.Trim() -cne 'SCOPE-Setup-x64.exe') {
+            throw 'Windows installer version resource does not match the release'
+          }
+          & ./.build-venv/Scripts/python.exe packaging/smoke_installer.py release-windows/SCOPE-Setup-x64.exe
           .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --name scope-worker-probe --distpath artifacts/worker-probe packaging/frozen_worker_probe.py
           & ./artifacts/worker-probe/scope-worker-probe.exe
           python packaging/checksums.py release-windows
@@ -421,4 +455,4 @@ jobs:
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" \
               --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
           done
-          echo "All seven exact-commit release files verified."
+          echo "All nine exact-commit release files verified."
