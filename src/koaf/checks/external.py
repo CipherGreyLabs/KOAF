@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import multiprocessing
+import threading
 import time
 from http.client import HTTPResponse
 from urllib.parse import urlsplit
@@ -125,19 +126,35 @@ def _bounded_lookup(
     process = context.Process(
         target=worker, args=(sender, url, timeout, require_json), daemon=True,
     )
+    received = threading.Event()
+    messages: list[bytes] = []
+
+    def read_reply():
+        # A readable pipe may contain only part of a frame. Keep the
+        # potentially blocking receive off the deadline-enforcing thread.
+        try:
+            messages.append(receiver.recv_bytes(_MAX_RESPONSE_BYTES + 1))
+        except (EOFError, OSError):
+            pass
+        finally:
+            receiver.close()
+            received.set()
+
+    reader = threading.Thread(target=read_reply, daemon=True)
+    reader_started = False
     try:
         process.start()
         sender.close()
-        if not receiver.poll(max(0, deadline - time.monotonic())):
+        reader.start()
+        reader_started = True
+        if not received.wait(max(0, deadline - time.monotonic())):
             raise TimeoutError("External lookup deadline exceeded")
-        result = receiver.recv_bytes(_MAX_RESPONSE_BYTES + 1)
         if time.monotonic() >= deadline:
             raise TimeoutError("External lookup deadline exceeded")
-        if not result or result[0] != 0:
+        if not messages or not messages[0] or messages[0][0] != 0:
             raise ValueError("External lookup failed")
-        return result[1:]
+        return messages[0][1:]
     finally:
-        receiver.close()
         sender.close()
         if process.pid is not None:
             process.join(timeout=0)
@@ -148,6 +165,10 @@ def _bounded_lookup(
                 process.close()
         else:
             process.close()
+        if reader_started:
+            reader.join(timeout=0.2)
+        else:
+            receiver.close()
 
 
 def _http_json(url: str, timeout: int = 5) -> dict:
