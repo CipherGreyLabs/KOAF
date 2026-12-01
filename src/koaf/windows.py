@@ -22,7 +22,7 @@ def _system_directories() -> tuple[Path, Path]:
 
     api = ctypes.WinDLL("kernel32", use_last_error=True)
     paths = []
-    for name in ("GetWindowsDirectoryW", "GetSystemDirectoryW"):
+    for name in ("GetSystemWindowsDirectoryW", "GetSystemDirectoryW"):
         function = getattr(api, name)
         function.argtypes = [wintypes.LPWSTR, wintypes.UINT]
         function.restype = wintypes.UINT
@@ -53,7 +53,7 @@ def _query(expression: str) -> list[dict] | None:
     }
     script = (
         "$ErrorActionPreference='Stop'; "
-        "$env:PSModulePath=Join-Path $PSHOME 'Modules'; "
+        '$env:PSModulePath="$PSHOME\\Modules"; '
         "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new(); "
         f"ConvertTo-Json -InputObject @({expression}) -Depth 5 -Compress"
     )
