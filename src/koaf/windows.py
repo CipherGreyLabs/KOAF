@@ -1,0 +1,156 @@
+"""Read-only Windows collectors using fixed, noninteractive PowerShell queries."""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import socket
+from pathlib import Path
+
+from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
+from koaf.shell import run_cmd
+
+
+def _query(expression: str) -> list[dict] | None:
+    # Expressions are fixed source literals; no user-controlled interpolation.
+    exe = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    exe = exe / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    script = (
+        "$ErrorActionPreference='Stop'; "
+        "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new(); "
+        f"ConvertTo-Json -InputObject @({expression}) -Depth 5 -Compress"
+    )
+    result = run_cmd(
+        [str(exe), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+        timeout=15,
+    )
+    if result.returncode or len(result.stdout) > 2_000_000:
+        return None
+    try:
+        data = json.loads(result.stdout)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, list) or not all(isinstance(item, dict) for item in data):
+        return None
+    return data
+
+
+def _observed(
+    cid: str, category: str, title: str, rows: list[dict] | None,
+    details: str, *, review: bool = False,
+) -> Finding:
+    if rows is None or not rows:
+        return Finding(
+            category, title, "Unavailable or no data", Severity.INFO, details,
+            outcome=CheckOutcome.UNKNOWN, control_id=cid, execution=ExecutionState.ERROR,
+        )
+    return Finding(
+        category, title, "Configuration observed",
+        Severity.MEDIUM if review else Severity.INFO, details,
+        evidence=json.dumps(rows, ensure_ascii=True), sensitive_evidence=True,
+        outcome=CheckOutcome.REVIEW if review else CheckOutcome.INFO, control_id=cid,
+    )
+
+
+def check_network() -> list[Finding]:
+    adapters = _query(
+        "Get-NetAdapter | Select-Object Name,Status,InterfaceDescription,ifIndex"
+    )
+    routes = _query(
+        "Get-NetRoute -AddressFamily IPv4 | Where-Object DestinationPrefix -eq '0.0.0.0/0' "
+        "| Select-Object InterfaceIndex,NextHop,RouteMetric"
+    )
+    addresses = _query(
+        "Get-NetIPAddress -AddressFamily IPv6 | Select-Object IPAddress,InterfaceIndex,"
+        "AddressState"
+    )
+    global_count = 0
+    if addresses is not None:
+        for row in addresses:
+            try:
+                address = ipaddress.IPv6Address(str(row.get("IPAddress", "")))
+                global_count += int(address.is_global and not address.is_multicast)
+            except ValueError:
+                continue
+    return [
+        _observed(
+            "NET-001", "Network", "Network adapter inventory", adapters,
+            "Adapter inventory only; does not establish VPN operation or traffic paths.",
+        ),
+        _observed(
+            "NET-002", "Network", "IPv4 default routes", routes,
+            "Observed default routes; per-application routing is not established.",
+        ),
+        _observed(
+            "NET-003", "Network", "IPv6 address inventory", addresses,
+            f"Globally scoped address candidates: {global_count}. "
+            "Address presence does not establish external reachability.",
+            review=global_count > 0,
+        ),
+    ]
+
+
+def check_dns() -> list[Finding]:
+    rows = _query(
+        "Get-DnsClientServerAddress | Select-Object InterfaceIndex,AddressFamily,ServerAddresses"
+    )
+    return [
+        _observed(
+            "DNS-001", "DNS", "Configured DNS servers", rows,
+            "Per-interface DNS configuration; not proof of actual DNS query routing.",
+        ),
+        Finding(
+            "DNS", "Linux stub resolver", "Not applicable on Windows", Severity.INFO,
+            "Windows uses its own DNS client architecture.",
+            outcome=CheckOutcome.UNKNOWN, control_id="DNS-002",
+            execution=ExecutionState.NOT_APPLICABLE,
+        ),
+    ]
+
+
+def check_host() -> list[Finding]:
+    return [
+        Finding(
+            "Host", "Hostname", socket.gethostname(), Severity.INFO,
+            "Local hostname observation, not an identifiability score.",
+            sensitive=True, control_id="HST-001",
+        ),
+        Finding(
+            "Host", "Linux machine-ID", "Not applicable on Windows", Severity.INFO,
+            "No Windows machine identifiers are collected.",
+            outcome=CheckOutcome.UNKNOWN, control_id="HST-002",
+            execution=ExecutionState.NOT_APPLICABLE,
+        ),
+    ]
+
+
+def check_endpoint() -> list[Finding]:
+    firewall = _query("Get-NetFirewallProfile | Select-Object Name,Enabled")
+    defender = _query(
+        "Get-MpComputerStatus | Select-Object AntivirusEnabled,RealTimeProtectionEnabled"
+    )
+    bitlocker = _query(
+        "Get-BitLockerVolume | Select-Object MountPoint,ProtectionStatus,VolumeStatus"
+    )
+    return [
+        _observed(
+            "WIN-001", "Endpoint", "Windows firewall profiles", firewall,
+            "Configured profile state; not a firewall effectiveness test.",
+            review=bool(firewall and any(row.get("Enabled") is False for row in firewall)),
+        ),
+        _observed(
+            "WIN-002", "Endpoint", "Microsoft Defender status", defender,
+            "Observed Defender status; another security product may be active.",
+            review=bool(defender and any(
+                row.get("RealTimeProtectionEnabled") is False for row in defender
+            )),
+        ),
+        _observed(
+            "WIN-003", "Endpoint", "BitLocker protection", bitlocker,
+            "Observed volume protection status; availability depends on edition and rights.",
+            review=bool(bitlocker and any(
+                row.get("ProtectionStatus") in (0, "Off") for row in bitlocker
+            )),
+        ),
+    ]

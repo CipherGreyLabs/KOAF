@@ -1,9 +1,12 @@
 """Firefox privacy preference checks."""
 
+import configparser
+import os
+import platform
 import re
 from pathlib import Path
 
-from koaf.models import Finding, Severity
+from koaf.models import CheckOutcome, Finding, Severity
 
 _PREF_LINE = re.compile(
     r'^\s*user_pref\(\s*"([^"]+)"\s*,\s*([^)]*?)\s*\)\s*;',
@@ -13,13 +16,48 @@ _PREF_LINE = re.compile(
 
 def _parse_prefs(text: str) -> dict[str, str]:
     """Extract active user_pref assignments; later values override earlier ones."""
+    # Preserve quoted strings while removing JS comments.
+    tokens = re.compile(r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*', re.DOTALL)
+    text = tokens.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "\n", text)
     return {match.group(1): match.group(2).strip() for match in _PREF_LINE.finditer(text)}
+
+
+def _read_prefs(path: Path) -> str:
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        text = stream.read(4_000_001)
+    if len(text) > 4_000_000:
+        raise ValueError("Firefox preference file exceeds audit size limit")
+    return text
+
+
+def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
+    config = configparser.ConfigParser(interpolation=None)
+    ini = base / "profiles.ini"
+    if ini.is_file():
+        config.read_string(_read_prefs(ini))
+        for section in config.sections():
+            if not section.startswith("Profile"):
+                continue
+            if config.get(section, "Default", fallback="") != "1":
+                continue
+            raw = config.get(section, "Path", fallback="")
+            if not raw:
+                continue
+            relative = config.get(section, "IsRelative", fallback="1") == "1"
+            candidate = base / raw if relative else Path(raw)
+            if (candidate / "prefs.js").is_file():
+                return candidate
+    return profiles[0] if len(profiles) == 1 else None
 
 
 def check_firefox() -> list[Finding]:
     """Inspect Firefox preferences without editing any profile files."""
     findings: list[Finding] = []
-    base = Path.home() / ".mozilla" / "firefox"
+    base = (
+        Path(os.environ.get("APPDATA", str(Path.home() / "AppData/Roaming")))
+        / "Mozilla" / "Firefox" if platform.system() == "Windows"
+        else Path.home() / ".mozilla" / "firefox"
+    )
 
     if not base.exists():
         return [
@@ -28,26 +66,37 @@ def check_firefox() -> list[Finding]:
                 title="Firefox profile",
                 status="No Firefox profile directory found",
                 severity=Severity.INFO,
+                outcome=CheckOutcome.UNKNOWN,
                 details="Firefox may not be installed or has not been launched yet.",
             )
         ]
 
-    profiles = [p for p in base.iterdir() if p.is_dir() and (p / "prefs.js").exists()]
-    if not profiles:
+    roots = [base, base / "Profiles"]
+    profiles = [
+        p for root in roots if root.is_dir()
+        for p in root.iterdir() if p.is_dir() and (p / "prefs.js").is_file()
+    ]
+    profile = _select_profile(base, profiles)
+    if not profiles and profile is None:
         return [
             Finding(
                 category="Browser",
                 title="Firefox profile",
                 status="Profile directory found, but no prefs.js found",
-                severity=Severity.MEDIUM,
+                severity=Severity.INFO,
+                outcome=CheckOutcome.UNKNOWN,
                 details="Firefox profile appears incomplete or not initialized.",
             )
         ]
 
-    profile = next((p for p in profiles if p.name.endswith(".default-release")), profiles[0])
-    prefs_text = (profile / "prefs.js").read_text(errors="ignore")
+    if profile is None:
+        return [Finding(
+            "Browser", "Firefox profile", "Multiple profiles; default unresolved",
+            Severity.INFO, "No profile was guessed.", outcome=CheckOutcome.UNKNOWN,
+        )]
+    prefs_text = _read_prefs(profile / "prefs.js")
     user_js = profile / "user.js"
-    user_text = user_js.read_text(errors="ignore") if user_js.exists() else ""
+    user_text = _read_prefs(user_js) if user_js.exists() else ""
     prefs = _parse_prefs(prefs_text)
     # user.js is reapplied on Firefox startup and takes precedence for these settings.
     prefs.update(_parse_prefs(user_text))
@@ -58,6 +107,7 @@ def check_firefox() -> list[Finding]:
             title="Firefox profile",
             status=profile.name,
             severity=Severity.INFO,
+            outcome=CheckOutcome.INFO,
             details="Firefox profile selected for privacy preference audit.",
             sensitive=True,
         )
@@ -118,13 +168,16 @@ def check_firefox() -> list[Finding]:
         configured = prefs.get(key)
         if configured is None:
             status = "Not explicitly set"
-            severity = Severity.MEDIUM
+            severity = Severity.INFO
+            outcome = CheckOutcome.UNKNOWN
         elif configured == expected:
             status = "Configured as recommended"
             severity = Severity.LOW
+            outcome = CheckOutcome.PASS
         else:
             status = "Present with different value"
-            severity = Severity.HIGH
+            severity = Severity.MEDIUM
+            outcome = CheckOutcome.REVIEW
 
         findings.append(
             Finding(
@@ -132,6 +185,7 @@ def check_firefox() -> list[Finding]:
                 title=title,
                 status=status,
                 severity=severity,
+                outcome=outcome,
                 details=details,
             )
         )

@@ -7,18 +7,21 @@ import sys
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
+from rich.text import Text
 
 from koaf import __version__
 from koaf.engine import AuditEngine
 from koaf.logger import setup_logger
 from koaf.models import Finding, Severity
+from koaf.report import build_report
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="koaf",
-        description="KOAF: Kali OPSEC privacy and exposure surface audit tool.",
+        prog="scope",
+        description="SCOPE: Security Configuration & Operational Privacy Evaluation.",
     )
+    parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--audit", action="store_true", help="Run read-only audit mode.")
     parser.add_argument(
         "--gui", action="store_true", help="Open the local, private interactive audit dashboard."
@@ -70,6 +73,7 @@ def render_table(console: Console, title: str, findings: list[Finding], redact: 
     table.add_column("Category", style="cyan")
     table.add_column("Finding")
     table.add_column("Status")
+    table.add_column("Outcome")
     table.add_column("Severity", style="bold")
 
     for original in findings:
@@ -82,9 +86,10 @@ def render_table(console: Console, title: str, findings: list[Finding], redact: 
         }[finding.severity]
 
         table.add_row(
-            finding.category,
-            finding.title,
-            finding.status,
+            Text(finding.category),
+            Text(finding.title),
+            Text(finding.status),
+            finding.outcome.value,
             f"[{color}]{finding.severity.value}[/{color}]",
         )
 
@@ -101,29 +106,22 @@ def render_explanations(
 
     for original in findings:
         finding = _display_finding(original, redact)
-        body = (
-            f"[bold]Category:[/bold] {finding.category}\n"
-            f"[bold]Status:[/bold] {finding.status}\n"
-            f"[bold]Severity:[/bold] {finding.severity.value}\n\n"
-            f"{finding.details}"
-        )
-
+        body = Text()
+        for label, value in (
+            ("Category", finding.category), ("Status", finding.status),
+            ("Severity", finding.severity.value), ("Outcome", finding.outcome.value),
+        ):
+            body.append(label + ": ", style="bold")
+            body.append(value + "\n")
+        body.append("\n" + finding.details)
         if finding.evidence:
-            body += f"\n\n[bold]Evidence:[/bold]\n{finding.evidence}"
-
-        console.print(Panel(body, title=finding.title, expand=False))
+            body.append("\n\nEvidence:\n", style="bold")
+            body.append(finding.evidence)
+        console.print(Panel(body, title=Text(finding.title), expand=False))
 
 
 def render_json(findings: list[Finding], alerts: list[Finding], redact: bool) -> None:
-    payload = {
-        "tool": "KOAF",
-        "version": __version__,
-        "mode": "audit",
-        "redacted": redact,
-        "findings": [finding.to_dict(redact=redact) for finding in findings],
-        "correlation_alerts": [alert.to_dict(redact=redact) for alert in alerts],
-    }
-    print(json.dumps(payload, indent=2))
+    print(json.dumps(build_report(findings, alerts, redact=redact), indent=2))
 
 
 def main() -> int:
@@ -134,7 +132,7 @@ def main() -> int:
         return 2
 
     if not args.audit and not args.gui:
-        console.print("[red]No mode selected.[/red] Use: koaf --audit or koaf --gui")
+        console.print("[red]No mode selected.[/red] Use: scope --audit or scope --gui")
         return 2
 
     logger = setup_logger(
@@ -144,8 +142,11 @@ def main() -> int:
     )
 
     if not args.json and not args.gui:
-        console.print(f"[bold cyan]KOAF[/bold cyan] v{__version__}")
-        console.print("[italic]Kali OPSEC Automation Framework - read-only audit mode[/italic]\n")
+        console.print(f"[bold cyan]SCOPE[/bold cyan] v{__version__}")
+        console.print(
+            "[italic]Security Configuration & Operational Privacy Evaluation - "
+            "read-only audit[/italic]\n"
+        )
 
     external_enabled = args.external
 
@@ -167,7 +168,7 @@ def main() -> int:
         render_json(findings, alerts, redact=args.redact)
         return 0
 
-    render_table(console, "KOAF Audit Findings", findings, redact=args.redact)
+    render_table(console, "SCOPE Audit Findings", findings, redact=args.redact)
 
     if alerts:
         render_table(console, "Correlation Alerts", alerts, redact=args.redact)

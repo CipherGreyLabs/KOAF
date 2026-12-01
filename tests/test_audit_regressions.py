@@ -78,6 +78,7 @@ def test_firefox_user_js_overrides_stored_pref(tmp_path, monkeypatch):
     (profile / "user.js").write_text(
         'user_pref("media.peerconnection.enabled", false);\n'
     )
+    monkeypatch.setattr(firefox_checks.platform, "system", lambda: "Linux")
     monkeypatch.setattr(firefox_checks.Path, "home", lambda: tmp_path)
     finding = next(
         f for f in firefox_checks.check_firefox() if f.title == "Firefox WebRTC exposure"
@@ -105,5 +106,7 @@ def test_external_ipv4_response_is_validated_before_provider_lookup(monkeypatch)
 
     monkeypatch.setattr(external_checks, "_http_json", unexpected_provider_lookup)
     findings = external_checks.check_external(enabled=True)
-    assert len(findings) == 1
+    assert len(findings) == 3
     assert findings[0].status == "Unable to retrieve"
+    assert findings[1].execution.value == "SKIPPED"
+    assert findings[2].outcome.value == "UNKNOWN"

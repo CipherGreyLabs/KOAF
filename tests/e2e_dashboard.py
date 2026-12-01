@@ -1,4 +1,4 @@
-"""Real-browser smoke test of KOAF's local-only GUI. Fake fixture data only.
+"""Real-browser smoke test of SCOPE's local-only GUI. Fake fixture data only.
 
 Run in CI after `pip install playwright` and `python -m playwright install chromium`.
 Captures desktop/mobile screenshots for human review.
@@ -7,14 +7,16 @@ Captures desktop/mobile screenshots for human review.
 from __future__ import annotations
 
 import json
+import os
 import threading
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 from koaf.gui import DashboardServer
-from koaf.models import Finding, Severity
+from koaf.models import CheckOutcome, Finding, Severity
 
+BROWSER = os.environ.get("SCOPE_TEST_BROWSER", "chromium")
 SCREENSHOTS = Path("artifacts/dashboard")
 
 
@@ -23,10 +25,11 @@ def _demo_findings() -> list[Finding]:
         Finding(
             "Network", "Local VPN interface inside Kali", "Not detected inside Kali",
             Severity.MEDIUM, "Compare the host and guest routing models.",
+            outcome=CheckOutcome.REVIEW,
         ),
         Finding(
             "DNS", "Resolver configuration", "Needs review", Severity.HIGH,
-            "No upstream resolver could be confirmed.",
+            "No upstream resolver could be confirmed.", outcome=CheckOutcome.REVIEW,
         ),
         Finding(
             "Host", "Hostname entropy", "test-host.local", Severity.LOW,
@@ -70,7 +73,7 @@ def main() -> None:
     locked_server, locked_thread = _start_server(locked=True)
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = getattr(playwright, BROWSER).launch(headless=True)
             errors: list[str] = []
             outbound: list[str] = []
             desktop = browser.new_page(
@@ -90,15 +93,21 @@ def main() -> None:
             desktop.goto(server.dashboard_url, wait_until="networkidle")
             expect(desktop.locator("#findingCount")).to_have_text("(5)")
 
-            assert desktop.title() == "KOAF / Privacy posture"
+            assert desktop.title() == "SCOPE / Privacy posture"
             assert desktop.locator("#highCount").inner_text() == "1"
             assert desktop.locator("#mediumCount").inner_text() == "1"
             assert desktop.locator("#lowCount").inner_text() == "2"
             assert desktop.locator("#infoCount").inner_text() == "1"
+            expect(desktop.locator("#coverageValue")).to_have_text("5 / 5")
+            expect(desktop.locator(".outcome-tag")).to_have_count(5)
+            desktop.locator("#outcomeFilter").select_option("UNKNOWN")
+            expect(desktop.locator(".finding")).to_have_count(0)
+            desktop.locator("#outcomeFilter").select_option("ALL")
+            expect(desktop.locator(".finding")).to_have_count(5)
             assert desktop.locator("#findingCount").inner_text() == "(5)"
             expect(desktop.locator("#privacyState")).to_have_text("Sensitive values hidden")
             assert desktop.get_by_text("203.0.113.44").count() == 0
-            desktop.screenshot(path=str(SCREENSHOTS / "koaf-desktop-1440.png"), full_page=True)
+            desktop.screenshot(path=str(SCREENSHOTS / "scope-desktop-1440.png"), full_page=True)
 
             desktop.locator('[data-filter="HIGH"]').click()
             expect(desktop.locator(".finding")).to_have_count(1)
@@ -116,8 +125,8 @@ def main() -> None:
             with desktop.expect_download() as download_info:
                 desktop.locator("#exportButton").click()
             download = download_info.value
-            assert download.suggested_filename == "koaf-report-redacted.json"
-            exported = SCREENSHOTS / "koaf-redacted-sample.json"
+            assert download.suggested_filename == "scope-report-redacted.json"
+            exported = SCREENSHOTS / "scope-redacted-sample.json"
             download.save_as(str(exported))
             raw_report = exported.read_text()
             assert "203.0.113.44" not in raw_report
@@ -132,7 +141,7 @@ def main() -> None:
 
             mobile = browser.new_page(
                 viewport={"width": 390, "height": 844}, device_scale_factor=1,
-                is_mobile=True, has_touch=True,
+                is_mobile=BROWSER == "chromium", has_touch=True,
             )
             mobile.on("pageerror", lambda error: errors.append(str(error)))
             mobile.goto(server.dashboard_url, wait_until="networkidle")
@@ -143,7 +152,7 @@ def main() -> None:
                 pageWidth: document.documentElement.scrollWidth
             })""")
             assert dimensions["pageWidth"] <= dimensions["viewport"] + 1, dimensions
-            mobile.screenshot(path=str(SCREENSHOTS / "koaf-mobile-390.png"), full_page=True)
+            mobile.screenshot(path=str(SCREENSHOTS / "scope-mobile-390.png"), full_page=True)
 
             locked = browser.new_page(viewport={"width": 1280, "height": 800})
             locked.goto(locked_server.dashboard_url, wait_until="networkidle")

@@ -1,0 +1,90 @@
+"""Versioned inventory of SCOPE controls, including checks without observations."""
+
+from dataclasses import dataclass, replace
+
+from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
+
+
+@dataclass(frozen=True)
+class Control:
+    id: str
+    category: str
+    title: str
+
+
+CATALOG = {
+    "network": (
+        Control("NET-001", "Network", "Local VPN interface inside Kali"),
+        Control("NET-002", "Network", "Default route"),
+        Control("NET-003", "Network", "IPv6 exposure"),
+    ),
+    "dns": (
+        Control("DNS-001", "DNS", "Configured resolvers"),
+        Control("DNS-002", "DNS", "Local DNS stub resolver"),
+    ),
+    "external": (
+        Control("EXT-001", "External", "Public IPv4"),
+        Control("EXT-002", "External", "External provider classification"),
+        Control("EXT-003", "External", "Public IPv6"),
+    ),
+    "host": (
+        Control("HST-001", "Host", "Hostname entropy"),
+        Control("HST-002", "Host", "Machine ID presence"),
+    ),
+    "firefox": (
+        Control("BRW-001", "Browser", "Firefox profile"),
+        Control("BRW-002", "Browser", "Firefox fingerprinting resistance"),
+        Control("BRW-003", "Browser", "Firefox WebRTC exposure"),
+        Control("BRW-004", "Browser", "Firefox telemetry"),
+        Control("BRW-005", "Browser", "Firefox DNS-over-HTTPS mode"),
+        Control("BRW-006", "Browser", "Firefox tracking protection"),
+        Control("BRW-007", "Browser", "Firefox HTTPS-Only mode"),
+        Control("BRW-008", "Browser", "Firefox WebGL exposure"),
+        Control("BRW-009", "Browser", "Firefox media device enumeration"),
+    ),
+    "windows": (
+        Control("WIN-001", "Endpoint", "Windows firewall profiles"),
+        Control("WIN-002", "Endpoint", "Microsoft Defender status"),
+        Control("WIN-003", "Endpoint", "BitLocker protection"),
+    ),
+}
+
+# Legacy collector labels are normalized at the boundary, not by the renderer.
+_ALIASES = {"Resolver configuration": "DNS-001"}
+
+
+def normalize_group(
+    group: str, findings: list[Finding], *,
+    skipped: bool = False, failed: bool = False, applicable: bool = True,
+) -> list[Finding]:
+    controls = CATALOG[group]
+    by_title = {item.title: item.id for item in controls}
+    valid = {item.id for item in controls}
+    found: dict[str, Finding] = {}
+    diagnostics = []
+    for finding in findings:
+        key = finding.control_id or by_title.get(finding.title) or _ALIASES.get(finding.title)
+        if key in valid and key not in found:
+            found[key] = replace(finding, control_id=key)
+        else:
+            diagnostics.append(replace(finding, category="Engine"))
+    result = []
+    for control in controls:
+        if control.id in found:
+            result.append(found[control.id])
+            continue
+        execution = (
+            ExecutionState.NOT_APPLICABLE if not applicable else
+            ExecutionState.ERROR if failed else ExecutionState.SKIPPED
+        )
+        reason = (
+            "Not applicable on this platform" if not applicable else
+            "Collector failed" if failed else
+            "Not selected" if skipped else "No observation returned"
+        )
+        result.append(Finding(
+            control.category, control.title, reason, Severity.INFO,
+            "No conclusion can be drawn from an unassessed control.",
+            outcome=CheckOutcome.UNKNOWN, control_id=control.id, execution=execution,
+        ))
+    return result + diagnostics

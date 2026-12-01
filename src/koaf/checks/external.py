@@ -8,7 +8,8 @@ from http.client import HTTPResponse
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from koaf.models import Finding, Severity
+from koaf import __version__
+from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 
 _ALLOWED_EXTERNAL_HOSTS = frozenset({"api.ipify.org", "api6.ipify.org", "ipinfo.io"})
 _MAX_RESPONSE_BYTES = 64 * 1024
@@ -68,7 +69,7 @@ def _validated_request(url: str) -> Request:
         raise ValueError("External lookup URL is not permitted")
     if parsed.username or parsed.password or parsed.port not in {None, 443}:
         raise ValueError("External lookup URL contains unsupported authority data")
-    return Request(url, headers={"User-Agent": "KOAF/0.1.1"})
+    return Request(url, headers={"User-Agent": f"SCOPE/{__version__}"})
 
 
 class _AllowlistedRedirectHandler(HTTPRedirectHandler):
@@ -121,7 +122,9 @@ def check_external(enabled: bool = False) -> list[Finding]:
                 category="External",
                 title="Public IPv4",
                 status="Skipped by user",
+                execution=ExecutionState.SKIPPED,
                 severity=Severity.INFO,
+                outcome=CheckOutcome.UNKNOWN,
                 details=(
                     "External IP lookup is disabled by default. Use --external to explicitly "
                     "enable third-party visibility checks."
@@ -141,6 +144,7 @@ def check_external(enabled: bool = False) -> list[Finding]:
                 title="Public IPv4",
                 status=ip,
                 severity=Severity.INFO,
+                outcome=CheckOutcome.INFO,
                 details=(
                     "Shows the IPv4 address observed by an external service. This helps compare "
                     "visible IP with expected VPN or ISP exit."
@@ -154,7 +158,9 @@ def check_external(enabled: bool = False) -> list[Finding]:
                 category="External",
                 title="Public IPv4",
                 status="Unable to retrieve",
-                severity=Severity.MEDIUM,
+                execution=ExecutionState.ERROR,
+                severity=Severity.INFO,
+                outcome=CheckOutcome.UNKNOWN,
                 details=(
                     "External IPv4 lookup failed. This may be due to no internet or "
                     "HTTPS blocking."
@@ -163,9 +169,11 @@ def check_external(enabled: bool = False) -> list[Finding]:
                 sensitive_evidence=True,
             )
         )
-        return findings
+        ip = None
 
     try:
+        if ip is None:
+            raise ValueError("IPv4 observation unavailable")
         ipinfo = _http_json(f"https://ipinfo.io/{ip}/json", timeout=5)
         org = ipinfo.get("org", "Unknown")
         if not isinstance(org, str):
@@ -177,6 +185,7 @@ def check_external(enabled: bool = False) -> list[Finding]:
                 title="External provider classification",
                 status=provider_type,
                 severity=Severity.INFO,
+                outcome=CheckOutcome.INFO,
                 details=(
                     "Classifies the visible external provider using public IP registration data. "
                     "This is a heuristic, not proof of VPN or ISP usage."
@@ -191,7 +200,9 @@ def check_external(enabled: bool = False) -> list[Finding]:
                 category="External",
                 title="External provider classification",
                 status="Unable to classify",
+                execution=ExecutionState.SKIPPED if ip is None else ExecutionState.ERROR,
                 severity=Severity.INFO,
+                outcome=CheckOutcome.UNKNOWN,
                 details="Provider classification failed. Public IPv4 detection still completed.",
                 evidence=str(exc),
                 sensitive_evidence=True,
@@ -200,30 +211,34 @@ def check_external(enabled: bool = False) -> list[Finding]:
 
     try:
         ipv6 = _http_text("https://api6.ipify.org", timeout=5)
-        if ipaddress.ip_address(ipv6).version == 6:
-            findings.append(
-                Finding(
-                    category="External",
-                    title="Public IPv6",
-                    status=ipv6,
-                    severity=Severity.MEDIUM,
-                    details=(
-                        "A public IPv6 address was visible externally. Compare this with IPv4 "
-                        "to detect split routing or IPv6 leak surfaces."
-                    ),
-                    sensitive=True,
-                )
+        if ipaddress.ip_address(ipv6).version != 6:
+            raise ValueError("External IPv6 lookup returned a non-IPv6 address")
+        findings.append(
+            Finding(
+                category="External",
+                title="Public IPv6",
+                status=ipv6,
+                severity=Severity.MEDIUM,
+                outcome=CheckOutcome.REVIEW,
+                details=(
+                    "A public IPv6 address was visible externally. Compare this with IPv4 "
+                    "to detect split routing or IPv6 leak surfaces."
+                ),
+                sensitive=True,
             )
+        )
     except Exception:
         findings.append(
             Finding(
                 category="External",
                 title="Public IPv6",
                 status="Not detected or unavailable",
-                severity=Severity.LOW,
+                execution=ExecutionState.ERROR,
+                severity=Severity.INFO,
+                outcome=CheckOutcome.UNKNOWN,
                 details=(
                     "KOAF could not detect a public IPv6 address through the external lookup. "
-                    "This usually means IPv6 egress is unavailable or blocked."
+                    "This is inconclusive and does not prove that IPv6 egress is absent."
                 ),
             )
         )

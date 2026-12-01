@@ -17,6 +17,8 @@ def run_cmd(argv: list[str], timeout: int = 3) -> CmdResult:
         result = subprocess.run(  # nosec B603
             argv,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             capture_output=True,
             timeout=timeout,
             check=False,
