@@ -63,4 +63,11 @@ jobs:
           EXPECTED=$(printf '%s\n' SHA256SUMS-python SHA256SUMS-windows runtime-dependencies.cdx.json scope_assessment-0.2.0-py3-none-any.whl scope_assessment-0.2.0.tar.gz scope-windows-x64.exe windows-build-inventory.json | sort)
           ACTUAL=$(gh release view "$VERSION" --json assets --jq '.assets[].name' | sort)
           test "$ACTUAL" = "$EXPECTED"
+          # Verify the uploaded bytes before making the draft public.
+          DOWNLOAD_DIR=$(mktemp -d)
+          trap 'rm -rf -- "$DOWNLOAD_DIR"' EXIT
+          gh release download "$VERSION" --dir "$DOWNLOAD_DIR"
+          for source in release-python/* release-windows/*; do
+            cmp -- "$source" "$DOWNLOAD_DIR/${source##*/}"
+          done
           gh release edit "$VERSION" --draft=false
