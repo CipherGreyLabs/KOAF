@@ -45,7 +45,7 @@ jobs:
         run: ruff check .
 
       - name: Run tests with branch coverage
-        run: python -m pytest --cov=koaf --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml
+        run: python -m pytest --cov=koaf --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=65
 
       - name: Save coverage report
         if: always()
@@ -215,6 +215,7 @@ jobs:
           cmp release-python/scope_assessment-0.2.0-py3-none-any.whl "$REBUILD/wheel/scope_assessment-0.2.0-py3-none-any.whl"
           echo "Release wheel matches a clean rebuild from the source distribution."
           python -m pip_audit -r packaging/runtime-requirements.txt --no-deps --format cyclonedx-json -o release-python/runtime-dependencies.cdx.json
+          python -m pip_audit -r packaging/windows-requirements.txt --no-deps --progress-spinner off
           python packaging/checksums.py release-python
           python packaging/verify_release.py release-python python
       - name: Install source distribution
@@ -287,10 +288,47 @@ jobs:
           "$WORK/gitleaks" git --log-opts="--all" --redact=100 --no-banner --timeout 120 . > "$WORK/history-scan.log" 2>&1 || { echo "Git history scan failed; review locally."; exit 1; }
           echo "Tracked source and checked-out Git history scans passed."
 
+  required:
+    name: SCOPE required checks
+    if: always()
+    needs: [test, dashboard-browser, windows-smoke, kali-smoke, package-python, package-windows, secrets]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - name: Require every test and build job to succeed
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ["RESULTS"])
+          failed = [name for name, result in results.items() if result["result"] != "success"]
+          if failed:
+              raise SystemExit("Required jobs did not succeed: " + ", ".join(failed))
+          print("All required jobs passed.")
+          PY
+
+  lock-candidates:
+    name: Collect dependency hash candidates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Read official PyPI wheel metadata
+        run: python3 packaging/lock_candidates.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dependency-lock-candidates
+          path: artifacts/locks/
+          if-no-files-found: error
+          retention-days: 7
+
   provenance:
     name: Attest tested release artifacts
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1234240077'
-    needs: [test, dashboard-browser, windows-smoke, kali-smoke, package-python, package-windows, secrets]
+    needs: [required]
     runs-on: ubuntu-latest
     permissions:
       contents: read
