@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import multiprocessing
+import time
 from http.client import HTTPResponse
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -83,7 +85,7 @@ class _AllowlistedRedirectHandler(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _open_allowed(url: str, timeout: int):
+def _open_allowed(url: str, timeout: float):
     request = _validated_request(url)
     return build_opener(_AllowlistedRedirectHandler()).open(request, timeout=timeout)
 
@@ -97,24 +99,66 @@ def _read_limited(response: HTTPResponse) -> bytes:
     return payload
 
 
+def _lookup_worker(sender, url: str, timeout: float, require_json: bool) -> None:
+    """Perform network I/O in a disposable process, including DNS and TLS."""
+    with sender:
+        try:
+            with _open_allowed(url, timeout=timeout) as response:
+                if require_json and response.headers.get_content_type() != "application/json":
+                    raise ValueError("Unexpected content type")
+                payload = _read_limited(response)
+            sender.send_bytes(b"\x00" + payload)
+        except Exception:
+            # Do not send exception strings containing URLs or local proxy data.
+            sender.send_bytes(b"\x01")
+
+
+def _bounded_lookup(
+    url: str, timeout: float, require_json: bool, *, worker=_lookup_worker,
+) -> bytes:
+    _validated_request(url)
+    if timeout <= 0:
+        raise ValueError("External lookup deadline must be positive")
+    deadline = time.monotonic() + timeout
+    context = multiprocessing.get_context("spawn")
+    receiver, sender = context.Pipe(duplex=False)
+    process = context.Process(
+        target=worker, args=(sender, url, timeout, require_json), daemon=True,
+    )
+    try:
+        process.start()
+        sender.close()
+        if not receiver.poll(max(0, deadline - time.monotonic())):
+            raise TimeoutError("External lookup deadline exceeded")
+        result = receiver.recv_bytes(_MAX_RESPONSE_BYTES + 1)
+        if time.monotonic() >= deadline:
+            raise TimeoutError("External lookup deadline exceeded")
+        if not result or result[0] != 0:
+            raise ValueError("External lookup failed")
+        return result[1:]
+    finally:
+        receiver.close()
+        sender.close()
+        if process.pid is not None:
+            process.join(timeout=0)
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=1)
+            if not process.is_alive():
+                process.close()
+        else:
+            process.close()
+
+
 def _http_json(url: str, timeout: int = 5) -> dict:
-    request = _validated_request(url)
-    # URL scheme and hostname are constrained by _validated_request.
-    with _open_allowed(request.full_url, timeout=timeout) as response:
-        content_type = response.headers.get_content_type()
-        if content_type != "application/json":
-            raise ValueError("External lookup returned an unexpected content type")
-        data = json.loads(_read_limited(response).decode())
-        if not isinstance(data, dict):
-            raise ValueError("External lookup returned an unexpected JSON structure")
-        return data
+    data = json.loads(_bounded_lookup(url, timeout, True).decode())
+    if not isinstance(data, dict):
+        raise ValueError("External lookup returned an unexpected JSON structure")
+    return data
 
 
 def _http_text(url: str, timeout: int = 5) -> str:
-    request = _validated_request(url)
-    # URL scheme and hostname are constrained by _validated_request.
-    with _open_allowed(request.full_url, timeout=timeout) as response:
-        return _read_limited(response).decode().strip()
+    return _bounded_lookup(url, timeout, False).decode().strip()
 
 
 def _public_ip(value: str, version: int) -> bool:
