@@ -204,7 +204,16 @@ jobs:
       - name: Build distribution
         run: |
           python -m pip install -r packaging/build-requirements.txt "pip-audit==2.10.1"
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          export PYTHONHASHSEED=0 TZ=UTC
           python -m build --no-isolation --outdir release-python
+          # Rebuild the release wheel from the same sdist in a fresh directory.
+          REBUILD=$(mktemp -d)
+          trap 'rm -rf -- "$REBUILD"' EXIT
+          tar -xzf release-python/scope_assessment-0.2.0.tar.gz -C "$REBUILD"
+          python -m build --wheel --no-isolation --outdir "$REBUILD/wheel" "$REBUILD/scope_assessment-0.2.0"
+          cmp release-python/scope_assessment-0.2.0-py3-none-any.whl "$REBUILD/wheel/scope_assessment-0.2.0-py3-none-any.whl"
+          echo "Release wheel matches a clean rebuild from the source distribution."
           python -m pip_audit -r packaging/runtime-requirements.txt --no-deps --format cyclonedx-json -o release-python/runtime-dependencies.cdx.json
           python packaging/checksums.py release-python
           python packaging/verify_release.py release-python python
