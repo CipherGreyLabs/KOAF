@@ -2,6 +2,7 @@
 
 const state = {
   report: null,
+  busy: false,
   category: "All",
   severity: "ALL",
   outcome: "ALL",
@@ -150,7 +151,7 @@ function renderOverview() {
   }
 
   const reveal = document.getElementById("revealButton");
-  reveal.disabled = Boolean(report.redaction_locked);
+  reveal.disabled = Boolean(report.redaction_locked || state.busy || report.audit.state === "running");
   reveal.setAttribute("aria-pressed", String(!report.redacted));
   reveal.title = report.redaction_locked ? "Redaction locked by --redact" : "Toggle sensitive value visibility";
   setText("revealLabel", report.redaction_locked
@@ -227,6 +228,59 @@ async function loadReport(redacted) {
   state.redacted = report.redacted;
   renderOverview();
   renderFindings();
+  renderSession();
+}
+
+function renderSession() {
+  const {audit, comparison, history} = state.report;
+  const running = audit.state === "running";
+  const progress = document.getElementById("auditProgress");
+  const button = document.getElementById("auditButton");
+  button.disabled = state.busy || running || !audit.can_run;
+  document.getElementById("revealButton").disabled = state.busy || running || state.report.redaction_locked;
+  document.getElementById("exportButton").disabled = state.busy || running;
+  document.getElementById("printButton").disabled = state.busy || running;
+  progress.hidden = !running;
+  if (audit.total > 0) {
+    progress.max = audit.total;
+    progress.value = audit.completed;
+  } else {
+    progress.removeAttribute("value");
+  }
+  setText("auditStatus", running
+    ? "Running audit: " + audit.completed + " / " + audit.total + " groups. Showing the previous report."
+    : audit.state === "error" ? "Audit failed. Previous report retained."
+    : "Completed audit #" + audit.revision);
+  const changes = document.getElementById("changeList");
+  changes.replaceChildren();
+  if (!comparison.length) {
+    changes.append(element("p", "helper-text", audit.revision === 1
+      ? "Run another audit to compare control states." : "No control-state changes detected."));
+  }
+  const format = (value) => value ? [value.outcome, value.severity, value.execution].join(" / ") : "Not reported";
+  for (const change of comparison) {
+    const row = element("div", "session-row");
+    row.append(element("strong", "", change.control_id));
+    row.append(element("span", "", format(change.before) + " → " + format(change.after)));
+    changes.append(row);
+  }
+  const list = document.getElementById("historyList");
+  list.replaceChildren();
+  for (const entry of [...history].reverse()) {
+    const row = element("div", "session-row");
+    row.append(element("strong", "", "Audit #" + entry.revision));
+    row.append(element("span", "", entry.assessed + "/" + entry.total + " assessed · "
+      + Object.values(entry.risk_counts).reduce((a, b) => a + b, 0) + " review items · "
+      + entry.changed + " changes"));
+    list.append(row);
+  }
+}
+
+async function followAudit() {
+  while (state.report.audit.state === "running") {
+    await new Promise((resolve) => window.setTimeout(resolve, 500));
+    await loadReport(true);
+  }
 }
 
 let toastTimer;
@@ -262,22 +316,48 @@ document.getElementById("searchInput").addEventListener("input", (event) => {
 });
 
 document.getElementById("revealButton").addEventListener("click", async () => {
-  if (!state.report || state.report.redaction_locked) return;
+  if (!state.report || state.busy || state.report.audit.state === "running" || state.report.redaction_locked) return;
   const reveal = state.report.redacted;
-  const button = document.getElementById("revealButton");
-  button.disabled = true;
+  state.busy = true;
+  renderSession();
   try {
     await loadReport(!reveal);
     showToast(reveal ? "Sensitive values are visible on this device." : "Sensitive values hidden.");
   } catch (error) {
     showToast(error.message);
   } finally {
-    button.disabled = Boolean(state.report && state.report.redaction_locked);
+    state.busy = false;
+    renderSession();
+  }
+});
+
+document.getElementById("auditButton").addEventListener("click", async () => {
+  if (!state.report || state.busy || !state.report.audit.can_run || state.report.audit.state === "running") return;
+  if (state.report.external_enabled && !window.confirm(
+    "Run another audit including external IP and provider lookups?"
+  )) return;
+  state.busy = true;
+  renderSession();
+  try {
+    const response = await fetch(new URL("api/audit", window.location.href), {
+      method: "POST", headers: {"X-SCOPE-Action": "audit"}, body: "",
+      referrerPolicy: "same-origin",
+      cache: "no-store", credentials: "omit"
+    });
+    if (response.status !== 202 && response.status !== 409) throw new Error("Could not start audit.");
+    await loadReport(true);
+    await followAudit();
+    showToast(state.report.audit.state === "error" ? "Audit failed." : "Audit complete.");
+  } catch (error) {
+    showToast(error.message + " Reload the page to check audit status.");
+  } finally {
+    state.busy = false;
+    renderSession();
   }
 });
 
 document.getElementById("exportButton").addEventListener("click", () => {
-  if (!state.report) return;
+  if (!state.report || state.busy || state.report.audit.state === "running") return;
   if (!state.report.redacted && !window.confirm(
     "This JSON contains sensitive identifiers. Export an unredacted copy?"
   )) return;
@@ -302,7 +382,7 @@ document.getElementById("printButton").addEventListener("click", () => {
   window.print();
 });
 
-loadReport(true).catch((error) => {
+loadReport(true).then(followAudit).catch((error) => {
   setText("heroTitle", "Dashboard could not load");
   setText("heroDescription", error.message);
   showToast(error.message);

@@ -122,3 +122,16 @@ def test_engine_check_failure_reports_unknown_not_a_confirmed_high_risk(monkeypa
     assert failure.severity == Severity.INFO
     assert summary.outcome == CheckOutcome.UNKNOWN
     assert failure.to_dict(redact=True)["status"] == "REDACTED"
+
+
+def test_progress_counts_all_planned_groups(monkeypatch):
+    from koaf.controls import CATALOG
+
+    monkeypatch.setattr(engine_module.platform, "system", lambda: "Linux")
+    for name in ("check_network", "check_dns", "check_host", "check_firefox"):
+        monkeypatch.setattr(engine_module, name, lambda: [])
+    monkeypatch.setattr(engine_module, "check_external", lambda enabled: [])
+    monkeypatch.setattr(engine_module.linux_security, "check_endpoint", lambda: [])
+    steps = []
+    AuditEngine(DummyLogger()).run(progress=lambda done, total: steps.append((done, total)))
+    assert steps == [(index, len(CATALOG)) for index in range(len(CATALOG) + 1)]

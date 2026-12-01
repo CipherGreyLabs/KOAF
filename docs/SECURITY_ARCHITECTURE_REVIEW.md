@@ -10,7 +10,7 @@ The control catalog defines stable IDs. Missing observations remain in the repor
 
 ## Data handling
 
-Sensitive values are hidden in terminal and JSON output unless explicitly requested. The dashboard starts redacted and can be locked with `--redact`. It binds to 127.0.0.1, uses a random session path and does not load remote assets. Host and origin checks, connection limits and security headers reduce exposure to web pages. Other local processes are outside this isolation model.
+Sensitive values are hidden in terminal and JSON output unless explicitly requested. The dashboard starts redacted and can be locked with `--redact`. It binds to 127.0.0.1, uses a random session path and does not load remote assets. Host and origin checks, connection limits and security headers reduce exposure to web pages. Repeat audits require an empty same-origin POST to the private session path with an action header. Only one audit runs at a time. The previous report remains available until the new one completes. History stores up to ten summaries and the latest comparison of control states, not raw evidence. Other local processes are outside this isolation model.
 
 File logging is optional. Linux uses descriptor-relative no-follow file opening. Windows creates new files with a protected access list for the current token user and SYSTEM. Reports should not be shared without checking their contents.
 

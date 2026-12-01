@@ -187,6 +187,7 @@ def main() -> int:
             findings, alerts,
             external_enabled=external_enabled,
             redaction_locked=args.redact,
+            runner=engine.run,
         )
         return 0
 

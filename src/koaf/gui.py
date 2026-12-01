@@ -16,7 +16,7 @@ from importlib.resources import files
 from urllib.parse import parse_qs, urlsplit
 
 from koaf.models import Finding
-from koaf.report import build_report
+from koaf.session import AuditSession, Runner
 
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; "
@@ -44,11 +44,13 @@ class DashboardServer(ThreadingHTTPServer):
         external_enabled: bool = False,
         redaction_locked: bool = False,
         port: int = 0,
+        runner: Runner | None = None,
     ) -> None:
         self._slots = threading.BoundedSemaphore(16)
         self.session_token = secrets.token_urlsafe(24)
-        self.findings = [f.redacted() for f in findings] if redaction_locked else findings
-        self.alerts = [f.redacted() for f in alerts] if redaction_locked else alerts
+        self.session = AuditSession(
+            findings, alerts, runner=runner, redaction_locked=redaction_locked,
+        )
         self.external_enabled = external_enabled
         self.redaction_locked = redaction_locked
         super().__init__(("127.0.0.1", port), DashboardHandler)
@@ -80,7 +82,7 @@ class DashboardServer(ThreadingHTTPServer):
     def report(self, redact: bool = True) -> dict:
         redact = redact or self.redaction_locked
         return {
-            **build_report(self.findings, self.alerts, redact=redact),
+            **self.session.report(redact),
             "redaction_locked": self.redaction_locked,
             "external_enabled": self.external_enabled,
         }
@@ -116,7 +118,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.client_address[0] == "127.0.0.1"
             and self.headers.get_all("Host") == [expected_host]
             and fetch_site in {None, "none", "same-origin"}
-            and (origin is None or origin == f"http://{expected_host}")
+            and (origin is None or self.headers.get_all("Origin") == [f"http://{expected_host}"])
         )
 
     def do_GET(self) -> None:
@@ -160,7 +162,30 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_POST(self) -> None:
-        self._send(405, b"Read-only dashboard", "text/plain; charset=utf-8")
+        expected_origin = f"http://127.0.0.1:{self.server.server_port}"
+        self.close_connection = True
+        if (
+            not self._authorized()
+            or self.headers.get_all("Origin") != [expected_origin]
+            or self.headers.get_all("X-SCOPE-Action") != ["audit"]
+        ):
+            self._send(403, b"Forbidden", "text/plain; charset=utf-8")
+            return
+        if self.path != f"/{self.server.session_token}/api/audit":
+            self._send(404, b"Not found", "text/plain; charset=utf-8")
+            return
+        if (
+            self.headers.get_all("Content-Length") != ["0"]
+            or self.headers.get_all("Transfer-Encoding") is not None
+        ):
+            self._send(400, b"Expected an empty request", "text/plain; charset=utf-8")
+            return
+        started = self.server.session.start()
+        self._send(
+            202 if started else 409,
+            b'{"started":true}' if started else b'{"started":false}',
+            "application/json; charset=utf-8",
+        )
 
 
 def launch_dashboard(
@@ -170,6 +195,7 @@ def launch_dashboard(
     external_enabled: bool = False,
     redaction_locked: bool = False,
     open_browser: bool = True,
+    runner: Runner | None = None,
 ) -> None:
     """Show the same audit in a private browser UI until interrupted."""
     server = DashboardServer(
@@ -177,6 +203,7 @@ def launch_dashboard(
         alerts,
         external_enabled=external_enabled,
         redaction_locked=redaction_locked,
+        runner=runner,
     )
     print("SCOPE dashboard (local-only):", server.dashboard_url)
     print("Press Ctrl+C to close. No report is uploaded or saved automatically.")
