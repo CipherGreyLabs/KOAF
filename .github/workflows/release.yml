@@ -62,8 +62,8 @@ jobs:
           fi
           mv release-python/SHA256SUMS release-python/SHA256SUMS-python
           mv release-windows/SHA256SUMS release-windows/SHA256SUMS-windows
-          gh release create "$VERSION" --target "$TARGET" --title "SCOPE v0.2.0" --draft --prerelease \
-            --notes "Initial cross-platform SCOPE preview. Includes Windows and Linux configuration checks, local dashboard, report comparison and default redaction. The Windows executable is unsigned." \
+          gh release create "$VERSION" --target "$TARGET" --title "SCOPE v0.2.0 — Public Preview" --draft --prerelease \
+            --notes-file docs/RELEASE_NOTES_0.2.0.md \
             release-python/* release-windows/*
           # A failed upload leaves a draft for inspection, not a partial public release.
           EXPECTED=$(printf '%s\n' SHA256SUMS-python SHA256SUMS-windows runtime-dependencies.cdx.json scope_assessment-0.2.0-py3-none-any.whl scope_assessment-0.2.0.tar.gz scope-windows-x64.exe windows-build-inventory.json | sort)
