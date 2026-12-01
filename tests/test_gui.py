@@ -269,3 +269,25 @@ def test_duplicate_fetch_site_headers_are_rejected():
         server.shutdown()
         server.server_close()
         worker.join(timeout=3)
+
+
+def test_idle_expiry_releases_report_without_http_request(monkeypatch):
+    server = DashboardServer(_demo_findings(), [])
+    try:
+        monkeypatch.setattr(server, "_expires_at", 0)
+        server.service_actions()
+        report = server.session.report(False)
+        assert report["redacted"]
+        assert not report["findings"]
+        assert not report["history"]
+        assert not server.session.start()
+        assert not server.session_valid()
+    finally:
+        server.server_close()
+
+
+def test_server_close_releases_report():
+    server = DashboardServer(_demo_findings(), [])
+    server.server_close()
+    assert not server.session.report(False)["findings"]
+    assert not server.session.report(False)["history"]
