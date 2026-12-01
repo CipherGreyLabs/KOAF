@@ -28,14 +28,17 @@ def _demo_findings():
     ]
 
 
-def _request(server, path, *, host=None, origin=None, fetch_site=None):
+def _request(server, path, *, host=None, origin=None, fetch_site=None,
+             method="GET", action=None, body=None):
     connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
     headers = {"Host": host or f"127.0.0.1:{server.server_port}"}
     if origin is not None:
         headers["Origin"] = origin
     if fetch_site is not None:
         headers["Sec-Fetch-Site"] = fetch_site
-    connection.request("GET", path, headers=headers)
+    if action is not None:
+        headers["X-SCOPE-Action"] = action
+    connection.request(method, path, headers=headers, body=body)
     response = connection.getresponse()
     body = response.read()
     status, response_headers = response.status, dict(response.getheaders())
@@ -162,3 +165,43 @@ def test_gui_cli_uses_local_first_engine_and_no_file_logging(monkeypatch):
     assert observed["redaction_locked"] is False
     assert observed["logging"]["enable_file"] is False
     assert observed["logging"]["enable_console"] is False
+
+
+def test_audit_post_requires_origin_action_and_session():
+    entered = threading.Event()
+    release = threading.Event()
+
+    def runner(progress):
+        entered.set()
+        progress(0, 1)
+        release.wait(5)
+        progress(1, 1)
+        return _demo_findings(), []
+
+    server = DashboardServer(_demo_findings(), [], runner=runner)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        path = f"/{server.session_token}/api/audit"
+        origin = f"http://127.0.0.1:{server.server_port}"
+        assert _request(server, path)[0] == 404
+        assert _request(server, path, method="POST", action="audit", body="")[0] == 403
+        assert _request(server, path, method="POST", origin=origin, body="")[0] == 403
+        assert _request(server, path, method="POST", origin="https://example.test",
+                        action="audit", body="")[0] == 403
+        assert _request(server, "/wrong/api/audit", method="POST", origin=origin,
+                        action="audit", body="")[0] == 404
+        assert _request(server, path, method="POST", origin=origin,
+                        action="audit", body="unexpected")[0] == 400
+        assert not entered.is_set()
+        assert _request(server, path, method="POST", origin=origin,
+                        action="audit", body="")[0] == 202
+        assert entered.wait(2)
+        assert _request(server, path, method="POST", origin=origin,
+                        action="audit", body="")[0] == 409
+        assert server.report()["audit"]["state"] == "running"
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=3)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -25,11 +26,12 @@ def _demo_findings() -> list[Finding]:
         Finding(
             "Network", "Local VPN interface inside Kali", "Not detected inside Kali",
             Severity.MEDIUM, "Compare the host and guest routing models.",
-            outcome=CheckOutcome.REVIEW,
+            outcome=CheckOutcome.REVIEW, control_id="NET-001",
         ),
         Finding(
             "DNS", "Resolver configuration", "Needs review", Severity.HIGH,
-            "No upstream resolver could be confirmed.", outcome=CheckOutcome.REVIEW,
+            "No upstream resolver could be confirmed.",
+            outcome=CheckOutcome.REVIEW, control_id="DNS-001",
         ),
         Finding(
             "Host", "Hostname entropy", "test-host.local", Severity.LOW,
@@ -52,6 +54,15 @@ def _demo_findings() -> list[Finding]:
 
 
 def _start_server(*, locked: bool = False) -> tuple[DashboardServer, threading.Thread]:
+    def runner(progress):
+        progress(0, 2)
+        time.sleep(0.7)
+        progress(1, 2)
+        time.sleep(0.7)
+        progress(2, 2)
+        return [Finding("Network", "Network interface inventory", "Observed",
+                        Severity.INFO, "Fixture", control_id="NET-001")], []
+
     server = DashboardServer(
         _demo_findings(), [
             Finding(
@@ -59,7 +70,7 @@ def _start_server(*, locked: bool = False) -> tuple[DashboardServer, threading.T
                 "Review routing model", Severity.MEDIUM,
                 "A host-level VPN may still be active.",
             )
-        ], redaction_locked=locked,
+        ], redaction_locked=locked, runner=runner,
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -172,6 +183,18 @@ def main() -> None:
             assert locked.locator("#revealButton").is_disabled()
             assert locked.locator("#revealLabel").inner_text() == "Redaction locked"
             assert "203.0.113.44" not in locked.locator("body").inner_text()
+
+            desktop.locator("#auditButton").click()
+            expect(desktop.locator("#auditProgress")).to_be_visible()
+            expect(desktop.locator("#auditButton")).to_be_disabled()
+            expect(desktop.locator("#auditStatus")).to_have_text(
+                "Completed audit #2", timeout=10000,
+            )
+            expect(desktop.locator("#findingCount")).to_have_text("(1)")
+            expect(desktop.locator("#changeList")).to_contain_text("NET-001")
+            expect(desktop.locator("#historyList")).to_contain_text("Audit #1")
+            expect(desktop.locator("#historyList")).to_contain_text("Audit #2")
+            expect(desktop.locator("#privacyState")).to_have_text("Sensitive values hidden")
 
             assert not errors, f"JavaScript exceptions: {errors}"
             assert not outbound, f"Outbound browser requests: {outbound}"

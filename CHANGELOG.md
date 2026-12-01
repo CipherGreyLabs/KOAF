@@ -17,6 +17,9 @@
 
 ### Features
 
+- Run repeat audits from the dashboard with group progress and a ten-entry in-memory summary history.
+- Compare control outcomes, severity and execution state between consecutive completed audits.
+
 - Add five Linux kernel configuration checks and three Windows platform security checks.
 - Show coverage by category and filter dashboard findings by execution state.
 

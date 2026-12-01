@@ -49,6 +49,7 @@ Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissio
 - External requests to ipify and ipinfo require `--external`. These services receive the IP address visible to them; the system's proxy settings may affect the observation.
 - No reports or logs are written automatically. `--log-file` enables local diagnostics; Windows creates a new log with an explicit user and SYSTEM access list. Linux uses a no-follow file handle.
 - Control IDs, outcomes and execution states are included in JSON. Coverage excludes controls that do not apply. Correlation notes are not counted as separate risks.
+- Run another audit from the dashboard. Progress is measured by completed check groups. The last report remains visible during the audit. The last ten summaries and the most recent control-state comparison stay in memory; no report is saved automatically.
 - The browser can filter findings by outcome and execution state, show coverage by category, export JSON or print the current view to PDF.
 
 Endpoint checks compare selected settings with reference values. A pass applies only to that setting, not the entire system. SCOPE does not modify system settings or establish that a VPN, DNS configuration or browser policy provides anonymity. Firefox checks report stored preferences, not live policy. Provider classification is heuristic.

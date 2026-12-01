@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import platform
 from collections import Counter
+from collections.abc import Callable
 
 from koaf import windows
 from koaf.assessment import effective_outcome, primary_controls, summarize_coverage
@@ -22,7 +23,9 @@ class AuditEngine:
         self.logger = logger
         self.external_enabled = external_enabled
 
-    def run(self) -> tuple[list[Finding], list[Finding]]:
+    def run(
+        self, progress: Callable[[int, int], None] | None = None,
+    ) -> tuple[list[Finding], list[Finding]]:
         self.logger.info("Starting SCOPE audit")
 
         findings: list[Finding] = []
@@ -41,9 +44,13 @@ class AuditEngine:
             ("linux_security", linux_security.check_endpoint, system == "Linux"),
         ]
 
-        for group, check, applicable in checks:
+        if progress:
+            progress(0, len(checks))
+        for index, (group, check, applicable) in enumerate(checks, start=1):
             if not applicable:
                 findings.extend(normalize_group(group, [], applicable=False))
+                if progress:
+                    progress(index, len(checks))
                 continue
             try:
                 findings.extend(normalize_group(
@@ -59,6 +66,8 @@ class AuditEngine:
                     details="Collector failed; its planned controls remain unassessed.",
                     sensitive=True,
                 ))
+            if progress:
+                progress(index, len(checks))
 
         correlation = self.correlate(findings)
         correlation.extend(self.score(findings, correlation))
