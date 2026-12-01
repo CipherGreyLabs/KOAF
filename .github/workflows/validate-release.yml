@@ -29,8 +29,26 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET"
-          RUN_ID=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId,headSha,conclusion --jq '.[0].databaseId // empty')
-          test -n "$RUN_ID"
+          # A new PR can arrive while the exact base build is still running.
+          RUN_ID=""
+          for attempt in $(seq 1 60); do
+            RUN_ID=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId,headSha,conclusion --jq '.[0].databaseId // empty')
+            if [ -n "$RUN_ID" ]; then
+              break
+            fi
+            STATUS=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --limit 1 --json status,conclusion --jq '.[0] | if .status == "completed" then .conclusion else .status end // empty')
+            case "$STATUS" in
+              failure|cancelled|timed_out|action_required|startup_failure|stale|skipped)
+                echo "The exact base CI run did not succeed: $STATUS"
+                exit 1
+                ;;
+            esac
+            sleep 5
+          done
+          if [ -z "$RUN_ID" ]; then
+            echo "No successful CI run for the exact base commit within the deadline."
+            exit 1
+          fi
           gh run download "$RUN_ID" --name scope-python --dir release-python
           gh run download "$RUN_ID" --name scope-windows --dir release-windows
           python3 packaging/verify_release.py release-python python

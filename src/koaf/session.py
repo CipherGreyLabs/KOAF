@@ -48,6 +48,7 @@ class AuditSession:
     ):
         self._lock = threading.Lock()
         self._runner = runner
+        self._closed = False
         self._locked = redaction_locked
         self._findings = self._protect(findings)
         self._alerts = self._protect(alerts)
@@ -76,7 +77,9 @@ class AuditSession:
     def report(self, redact: bool) -> dict:
         with self._lock:
             return {
-                **build_report(self._findings, self._alerts, redact=redact or self._locked),
+                **build_report(
+                    self._findings, self._alerts, redact=redact or self._locked or self._closed,
+                ),
                 "audit": {
                     "state": self._state, "completed": self._completed,
                     "total": self._total, "revision": self._revision,
@@ -86,9 +89,21 @@ class AuditSession:
                 "history": list(self._history),
             }
 
+    def close(self) -> None:
+        """Drop retained report references and reject late results."""
+        with self._lock:
+            self._closed = True
+            self._runner = None
+            self._findings.clear()
+            self._alerts.clear()
+            self._changes.clear()
+            self._history.clear()
+            self._completed = self._total = 0
+            self._state = "idle"
+
     def start(self) -> bool:
         with self._lock:
-            if self._runner is None or self._state == "running":
+            if self._closed or self._runner is None or self._state == "running":
                 return False
             self._state = "running"
             self._completed = self._total = 0
@@ -101,16 +116,21 @@ class AuditSession:
 
     def _progress(self, completed: int, total: int) -> None:
         with self._lock:
-            self._completed = completed
-            self._total = total
+            if not self._closed:
+                self._completed = completed
+                self._total = total
 
     def _run(self) -> None:
         try:
-            if self._runner is None:
-                raise RuntimeError("No audit runner")
-            findings, alerts = self._runner(self._progress)
+            with self._lock:
+                runner = self._runner
+                if self._closed or runner is None:
+                    return
+            findings, alerts = runner(self._progress)
             findings, alerts = self._protect(findings), self._protect(alerts)
             with self._lock:
+                if self._closed:
+                    return
                 self._changes = compare_controls(self._findings, findings)
                 self._findings, self._alerts = findings, alerts
                 self._revision += 1
@@ -119,4 +139,5 @@ class AuditSession:
         except Exception:
             # Keep the last completed report; never expose exception text in the UI.
             with self._lock:
-                self._state = "error"
+                if not self._closed:
+                    self._state = "error"

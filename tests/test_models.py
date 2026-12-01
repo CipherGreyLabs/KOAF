@@ -75,3 +75,31 @@ def test_outcome_is_preserved_after_sensitive_redaction():
     assert serialized["status"] == "REDACTED"
     assert serialized["outcome"] == "REVIEW"
     assert "10.0.0.1" not in str(serialized)
+
+
+def test_identifier_control_redacts_even_without_collector_flag():
+    finding = Finding(
+        "Host", "Hostname", "fixture.local", Severity.INFO, "Fixture",
+        evidence="fixture.local", control_id="HST-001",
+    )
+    assert finding.to_dict(redact=True)["status"] == "REDACTED"
+    assert finding.to_dict(redact=True)["evidence"] == "REDACTED"
+    assert finding.to_dict(redact=False)["status"] == "fixture.local"
+
+
+def test_known_network_evidence_is_redacted_without_flag():
+    finding = Finding(
+        "DNS", "Resolvers", "Configuration observed", Severity.INFO, "Fixture",
+        evidence="192.0.2.1", control_id="DNS-001",
+    )
+    assert finding.to_dict(redact=True)["status"] == "Configuration observed"
+    assert finding.to_dict(redact=True)["evidence"] == "REDACTED"
+
+
+def test_engine_diagnostics_hide_unclassified_identifiers():
+    finding = Finding(
+        "Engine", "Collector failed", "fixture.local", Severity.INFO, "Fixture",
+        evidence="192.0.2.1",
+    )
+    assert finding.to_dict(redact=True)["status"] == "REDACTED"
+    assert finding.to_dict(redact=True)["evidence"] == "REDACTED"
