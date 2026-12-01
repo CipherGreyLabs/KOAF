@@ -1,31 +1,9 @@
-# Security Policy
+# Security
 
-## Supported versions
+SCOPE is under development. Fixes are maintained on the main branch.
 
-KOAF is currently in early development. Security fixes are applied to the latest version on the `main` branch.
+Use GitHub's private vulnerability reporting option under the repository's Security tab if it is enabled. Do not post sensitive vulnerability details in a public issue. If private reporting is unavailable, contact the repository maintainer through GitHub to arrange a private channel.
 
-## Reporting a vulnerability
+Include the affected version, a minimal reproduction, the impact and any relevant redacted logs. Do not send credentials, access tokens, machine identifiers or actual audit reports.
 
-Please report security issues privately. Do not open a public GitHub issue for vulnerabilities that could expose users, leak sensitive data, or enable abuse.
-
-When reporting, include:
-
-- A short description of the issue
-- Steps to reproduce
-- Expected and actual behavior
-- Potential impact
-- Suggested fix, if available
-
-## Scope
-
-Relevant issues include:
-
-- Accidental exposure of sensitive local data
-- Unsafe default behavior
-- Incorrect privacy claims
-- Command execution risks
-- Dependency or packaging issues
-
-## Project safety principles
-
-KOAF is designed as a read-only audit tool. It should not silently modify system settings, delete logs, spoof identifiers, or claim to guarantee anonymity.
+SCOPE runs local checks without modifying system configuration. External services are opt-in. The dashboard is intended for a single local user; it is not an authentication boundary against other processes on the same machine.

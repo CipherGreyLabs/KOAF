@@ -4,7 +4,7 @@ import platform
 from collections import Counter
 
 from koaf import windows
-from koaf.assessment import summarize_coverage
+from koaf.assessment import effective_outcome, primary_controls, summarize_coverage
 from koaf.checks import check_dns, check_external, check_firefox, check_host, check_network
 from koaf.controls import normalize_group
 from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
@@ -71,15 +71,15 @@ class AuditEngine:
         provider = control("EXT-002", "External provider classification")
         dns_stub = control("DNS-002", "Local DNS stub resolver")
 
-        if vpn and vpn.status == "Not detected inside Kali":
+        if vpn and vpn.status in {"Not detected inside Kali", "No tunnel type observed"}:
             alerts.append(
                 Finding(
                     category="Correlation",
-                    title="No guest-side VPN interface detected",
+                    title="No tunnel-type interface observed",
                     status="Review routing model",
                     severity=Severity.MEDIUM,
                     details=(
-                        "SCOPE does not see a VPN interface inside Kali. This does not prove "
+                        "No local tunnel-type interface was observed. This does not prove "
                         "that your host VPN is inactive. Compare the external IP results "
                         "with your expected VPN or ISP exit."
                     ),
@@ -90,12 +90,15 @@ class AuditEngine:
             "Global IPv6 with default route",
             "Global IPv6 address present",
         }
-        if ipv6 and ipv6.status in global_ipv6_statuses:
+        if ipv6 and (
+            ipv6.status in global_ipv6_statuses
+            or (ipv6.control_id == "NET-003" and ipv6.outcome == CheckOutcome.REVIEW)
+        ):
             alerts.append(
                 Finding(
                     category="Correlation",
                     title="Local IPv6 correlation surface",
-                    status=ipv6.status,
+                    status="Review IPv6 network context",
                     severity=Severity.MEDIUM,
                     details=(
                         "IPv6 may create a separate identity surface if it is not routed "
@@ -122,7 +125,7 @@ class AuditEngine:
                 )
             )
 
-        if dns_stub and dns_stub.execution == ExecutionState.COMPLETED:
+        if dns_stub and dns_stub.status in {"Detected", "Detected, upstream unknown"}:
             alerts.append(
                 Finding(
                     category="Correlation",
@@ -130,8 +133,8 @@ class AuditEngine:
                     status="Inspect upstream DNS",
                     severity=Severity.INFO,
                     details=(
-                        "The system is using a local DNS stub resolver. Beginners may see "
-                        "127.0.0.53 and assume it is the final DNS provider, but it usually "
+                        "A loopback resolver is configured. An address such as "
+                        "127.0.0.53 is not the upstream provider; it typically "
                         "forwards requests upstream through systemd-resolved."
                     ),
                 )
@@ -171,7 +174,7 @@ class AuditEngine:
             and external.outcome != CheckOutcome.UNKNOWN
             and external.status != "Unable to retrieve"
             and vpn
-            and vpn.status == "Not detected inside Kali"
+            and vpn.status in {"Not detected inside Kali", "No tunnel type observed"}
         ):
             alerts.append(
                 Finding(
@@ -180,8 +183,8 @@ class AuditEngine:
                     status="Host routing may be involved",
                     severity=Severity.INFO,
                     details=(
-                        "SCOPE can see a public IPv4 address but no VPN interface inside "
-                        "Kali. If you use a VPN on the host, this is expected."
+                        "An external IPv4 address was observed without a local tunnel interface. "
+                        "Host routing may explain this; it does not establish a leak."
                     ),
                 )
             )
@@ -192,9 +195,9 @@ class AuditEngine:
         """Summarize *primary* review items; correlation alerts cannot inflate risk."""
         # Keep the public method signature stable; alerts are explanatory, not primary checks.
         del alerts
-        controls = [f for f in findings if f.category not in {"Summary", "Correlation", "Engine"}]
+        controls = primary_controls(findings)
         needs_attention = [
-            f for f in controls if f.outcome in {CheckOutcome.REVIEW, CheckOutcome.FAIL}
+            f for f in controls if effective_outcome(f) in {CheckOutcome.REVIEW, CheckOutcome.FAIL}
         ]
         counts = Counter(item.severity for item in needs_attention)
         coverage = summarize_coverage(controls)
@@ -228,7 +231,7 @@ class AuditEngine:
             "Only primary controls with REVIEW or FAIL outcomes contribute to this "
             "severity-based overview; correlation alerts are excluded. "
             f"Actionable: HIGH={counts[Severity.HIGH]}, MEDIUM={counts[Severity.MEDIUM]}, "
-            f"LOW={counts[Severity.LOW]}. "
+            f"LOW={counts[Severity.LOW]}, INFO={counts[Severity.INFO]}. "
             f"Coverage: {coverage['assessed_controls']}/{coverage['total_controls']} "
             f"reported controls assessed, {coverage['unknown_controls']} unknown. "
             "This is not an anonymity score or a proof of safe routing."

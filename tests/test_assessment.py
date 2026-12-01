@@ -6,7 +6,7 @@ from koaf.assessment import summarize_coverage
 from koaf.cli import render_json
 from koaf.engine import AuditEngine
 from koaf.gui import DashboardServer
-from koaf.models import CheckOutcome, Finding, Severity
+from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 
 
 def _finding(category, title, severity, outcome):
@@ -113,3 +113,27 @@ def test_inconclusive_external_ipv6_remains_unknown(monkeypatch):
     assert ipv6.outcome == CheckOutcome.UNKNOWN
     assert ipv6.severity == Severity.INFO
     assert "does not prove" in ipv6.details
+
+
+
+def test_inapplicable_and_duplicate_controls_do_not_inflate_coverage():
+    findings = [
+        Finding("Host", "Hostname", "Observed", Severity.INFO, "Fixture",
+                control_id="HST-001"),
+        Finding("Host", "Hostname", "Duplicate", Severity.HIGH, "Fixture",
+                control_id="HST-001", outcome=CheckOutcome.REVIEW),
+        Finding("Endpoint", "Firewall", "Not applicable", Severity.HIGH, "Fixture",
+                control_id="WIN-001", outcome=CheckOutcome.FAIL,
+                execution=ExecutionState.NOT_APPLICABLE),
+    ]
+    coverage = summarize_coverage(findings)
+    assert coverage["total_controls"] == 1
+    assert coverage["assessed_controls"] == 1
+    assert AuditEngine(None).score(findings, [])[0].severity == Severity.INFO
+
+
+def test_skipped_control_cannot_count_as_pass():
+    finding = Finding("Host", "Hostname", "Skipped", Severity.INFO, "Fixture",
+                      control_id="HST-001", outcome=CheckOutcome.PASS,
+                      execution=ExecutionState.SKIPPED)
+    assert summarize_coverage([finding])["unknown_controls"] == 1

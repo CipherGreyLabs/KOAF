@@ -6,7 +6,7 @@ import ipaddress
 import json
 import re
 
-from koaf.models import CheckOutcome, Finding, Severity
+from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 from koaf.shell import run_cmd
 
 
@@ -61,22 +61,23 @@ def _check_network_text() -> list[Finding]:
     findings.append(
         Finding(
             category="Network",
-            title="Local VPN interface inside Kali",
+            title="Network interface inventory",
+            control_id="NET-001",
+            execution=ExecutionState.ERROR if vpn_detected is None else ExecutionState.COMPLETED,
             status=(
                 "Unable to inspect interfaces" if vpn_detected is None
-                else "Detected" if vpn_detected else "Not detected inside Kali"
+                else "Tunnel-type interface observed" if vpn_detected else "No tunnel type observed"
             ),
             severity=(
                 Severity.INFO if vpn_detected is None
-                else Severity.LOW if vpn_detected else Severity.MEDIUM
+                else Severity.INFO
             ),
             outcome=(
                 CheckOutcome.UNKNOWN if vpn_detected is None
-                else CheckOutcome.INFO if vpn_detected else CheckOutcome.REVIEW
+                else CheckOutcome.INFO
             ),
             details=(
-                "Checks for tun, tap, wg, or ppp interfaces inside the Kali guest. "
-                "If your VPN runs on the host machine, this may still show as not detected."
+                "Interface-name heuristic only; no conclusion about VPN operation."
             ),
         )
     )
@@ -128,6 +129,11 @@ def _check_network_text() -> list[Finding]:
         Finding(
             category="Network",
             title="IPv6 exposure",
+            control_id="NET-003",
+            execution=(
+                ExecutionState.ERROR if ip_addr.returncode or ip6_route.returncode
+                else ExecutionState.COMPLETED
+            ),
             status=ipv6_status,
             severity=ipv6_severity,
             details=ipv6_details,
@@ -135,7 +141,7 @@ def _check_network_text() -> list[Finding]:
             sensitive_evidence=bool(ipv6_evidence),
             outcome=(
                 CheckOutcome.UNKNOWN if ip_addr.returncode != 0 or (
-                    bool(global_v6) and ip6_route.returncode != 0
+                    ip6_route.returncode != 0
                 ) else CheckOutcome.REVIEW if global_v6 else CheckOutcome.INFO
             ),
         )
@@ -152,20 +158,22 @@ def _check_network_text() -> list[Finding]:
         Finding(
             category="Network",
             title="Default route",
+            control_id="NET-002",
+            execution=(
+                ExecutionState.ERROR if ip_route.returncode else ExecutionState.COMPLETED
+            ),
             status=default_route,
             severity=Severity.INFO,
-            details="Shows the primary IPv4 route used by the Kali guest.",
+            details="First IPv4 default route in the text output; other routes may exist.",
             sensitive=True,
             outcome=(
                 CheckOutcome.UNKNOWN if ip_route.returncode != 0
-                else CheckOutcome.REVIEW if default_route == "No default route detected"
                 else CheckOutcome.INFO
             ),
         )
     )
 
     return findings
-
 
 
 def _json_rows(argv: list[str]) -> list[dict] | None:
@@ -194,7 +202,10 @@ def check_network() -> list[Finding]:
     )
     candidates = []
     for interface in interfaces:
-        for record in interface.get("addr_info", []):
+        records = interface.get("addr_info", [])
+        if not isinstance(records, list):
+            continue
+        for record in records:
             if not isinstance(record, dict) or record.get("family") != "inet6":
                 continue
             try:
@@ -212,7 +223,7 @@ def check_network() -> list[Finding]:
     v4, v6 = defaults(ipv4_routes), defaults(ipv6_routes)
     return [
         Finding(
-            "Network", "Local VPN interface inside Kali",
+            "Network", "Network interface inventory",
             "Tunnel-type interface observed" if observed_tunnel else "No tunnel type observed",
             Severity.INFO,
             "Interface type is an observation, not proof of tunnel operation.",
@@ -226,6 +237,7 @@ def check_network() -> list[Finding]:
             evidence=json.dumps(v4) if v4 is not None else "",
             sensitive_evidence=True, control_id="NET-002",
             outcome=CheckOutcome.UNKNOWN if v4 is None else CheckOutcome.INFO,
+            execution=ExecutionState.ERROR if v4 is None else ExecutionState.COMPLETED,
         ),
         Finding(
             "Network", "IPv6 exposure",
@@ -235,6 +247,7 @@ def check_network() -> list[Finding]:
             "Global address classification does not establish external reachability.",
             evidence=json.dumps({"addresses": candidates, "routes": v6}),
             sensitive_evidence=True, control_id="NET-003",
+            execution=ExecutionState.ERROR if v6 is None else ExecutionState.COMPLETED,
             outcome=(
                 CheckOutcome.UNKNOWN if v6 is None else
                 CheckOutcome.REVIEW if candidates else CheckOutcome.INFO

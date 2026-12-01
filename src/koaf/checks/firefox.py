@@ -4,6 +4,7 @@ import configparser
 import os
 import platform
 import re
+import stat
 from pathlib import Path
 
 from koaf.models import CheckOutcome, Finding, Severity
@@ -23,7 +24,13 @@ def _parse_prefs(text: str) -> dict[str, str]:
 
 
 def _read_prefs(path: Path) -> str:
-    with path.open(encoding="utf-8", errors="replace") as stream:
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    if path.is_symlink():
+        raise ValueError("Symbolic link in preference file")
+    fd = os.open(path, flags)
+    with os.fdopen(fd, encoding="utf-8", errors="replace") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("Not a regular preference file")
         text = stream.read(4_000_001)
     if len(text) > 4_000_000:
         raise ValueError("Firefox preference file exceeds audit size limit")
@@ -35,6 +42,7 @@ def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
     ini = base / "profiles.ini"
     if ini.is_file():
         config.read_string(_read_prefs(ini))
+        defaults = []
         for section in config.sections():
             if not section.startswith("Profile"):
                 continue
@@ -46,7 +54,9 @@ def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
             relative = config.get(section, "IsRelative", fallback="1") == "1"
             candidate = base / raw if relative else Path(raw)
             if (candidate / "prefs.js").is_file():
-                return candidate
+                defaults.append(candidate)
+        if defaults:
+            return defaults[0] if len(set(defaults)) == 1 else None
     return profiles[0] if len(profiles) == 1 else None
 
 
@@ -64,6 +74,7 @@ def check_firefox() -> list[Finding]:
             Finding(
                 category="Browser",
                 title="Firefox profile",
+                control_id="BRW-001",
                 status="No Firefox profile directory found",
                 severity=Severity.INFO,
                 outcome=CheckOutcome.UNKNOWN,
@@ -93,13 +104,13 @@ def check_firefox() -> list[Finding]:
         return [Finding(
             "Browser", "Firefox profile", "Multiple profiles; default unresolved",
             Severity.INFO, "No profile was guessed.", outcome=CheckOutcome.UNKNOWN,
+            control_id="BRW-001",
         )]
     prefs_text = _read_prefs(profile / "prefs.js")
     user_js = profile / "user.js"
     user_text = _read_prefs(user_js) if user_js.exists() else ""
     prefs = _parse_prefs(prefs_text)
-    # user.js is reapplied on Firefox startup and takes precedence for these settings.
-    prefs.update(_parse_prefs(user_text))
+    startup_prefs = _parse_prefs(user_text)
 
     findings.append(
         Finding(
@@ -115,48 +126,56 @@ def check_firefox() -> list[Finding]:
 
     checks = [
         (
+            "BRW-002",
             "privacy.resistFingerprinting",
             "true",
             "Firefox fingerprinting resistance",
             "Expected Firefox preference: privacy.resistFingerprinting = true.",
         ),
         (
+            "BRW-003",
             "media.peerconnection.enabled",
             "false",
             "Firefox WebRTC exposure",
-            "Expected media.peerconnection.enabled = false to reduce WebRTC leak risk.",
+            "Reference preference: media.peerconnection.enabled = false; this disables WebRTC.",
         ),
         (
+            "BRW-004",
             "toolkit.telemetry.enabled",
             "false",
             "Firefox telemetry",
             "Expected Firefox preference: toolkit.telemetry.enabled = false.",
         ),
         (
+            "BRW-005",
             "network.trr.mode",
             "5",
             "Firefox DNS-over-HTTPS mode",
-            "Expected network.trr.mode = 5 to explicitly disable Firefox DoH override.",
+            "Reference preference: network.trr.mode = 5 disables Firefox DoH.",
         ),
         (
+            "BRW-006",
             "privacy.trackingprotection.enabled",
             "true",
             "Firefox tracking protection",
             "Expected privacy.trackingprotection.enabled = true.",
         ),
         (
+            "BRW-007",
             "dom.security.https_only_mode",
             "true",
             "Firefox HTTPS-Only mode",
             "Expected dom.security.https_only_mode = true.",
         ),
         (
+            "BRW-008",
             "webgl.disabled",
             "true",
             "Firefox WebGL exposure",
-            "Expected webgl.disabled = true for stricter fingerprint reduction.",
+            "Reference preference: webgl.disabled = true; this can break web applications.",
         ),
         (
+            "BRW-009",
             "media.navigator.enabled",
             "false",
             "Firefox media device enumeration",
@@ -164,9 +183,14 @@ def check_firefox() -> list[Finding]:
         ),
     ]
 
-    for key, expected, title, details in checks:
+    for control_id, key, expected, title, details in checks:
         configured = prefs.get(key)
-        if configured is None:
+        if key in startup_prefs and startup_prefs[key] != configured:
+            status = "Startup override differs from stored preference"
+            severity = Severity.INFO
+            outcome = CheckOutcome.UNKNOWN
+            details += " The next startup may apply a different value."
+        elif configured is None:
             status = "Not explicitly set"
             severity = Severity.INFO
             outcome = CheckOutcome.UNKNOWN
@@ -174,6 +198,7 @@ def check_firefox() -> list[Finding]:
             status = "Configured as recommended"
             severity = Severity.LOW
             outcome = CheckOutcome.PASS
+            details += " This matches the stored preference, not the live browser policy."
         else:
             status = "Present with different value"
             severity = Severity.MEDIUM
@@ -183,6 +208,7 @@ def check_firefox() -> list[Finding]:
             Finding(
                 category="Browser",
                 title=title,
+                control_id=control_id,
                 status=status,
                 severity=severity,
                 outcome=outcome,

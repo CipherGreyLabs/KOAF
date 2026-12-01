@@ -1,6 +1,16 @@
 # Changelog
 
-## v0.2.0 — Unreleased (SCOPE)
+## v0.2.0 (unreleased)
+
+### Fixes
+
+- Hide sensitive terminal and JSON values by default; add `--show-sensitive`.
+- Exclude inapplicable and duplicate controls from assessment totals.
+- Correct DNS stub coverage, Windows Boolean interpretation and external provider error messages.
+- Limit simultaneous dashboard connections and reject malformed or cross-site requests.
+- Escape terminal control characters and update project documentation.
+
+### Features
 
 - Rebrand KOAF as SCOPE, Security Configuration & Operational Privacy Evaluation.
 - Add `scope` CLI and retain `koaf` alias and internal module.

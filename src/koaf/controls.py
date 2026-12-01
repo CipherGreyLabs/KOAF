@@ -14,7 +14,7 @@ class Control:
 
 CATALOG = {
     "network": (
-        Control("NET-001", "Network", "Local VPN interface inside Kali"),
+        Control("NET-001", "Network", "Network interface inventory"),
         Control("NET-002", "Network", "Default route"),
         Control("NET-003", "Network", "IPv6 exposure"),
     ),
@@ -28,7 +28,7 @@ CATALOG = {
         Control("EXT-003", "External", "Public IPv6"),
     ),
     "host": (
-        Control("HST-001", "Host", "Hostname entropy"),
+        Control("HST-001", "Host", "Hostname"),
         Control("HST-002", "Host", "Machine ID presence"),
     ),
     "firefox": (
@@ -50,7 +50,11 @@ CATALOG = {
 }
 
 # Legacy collector labels are normalized at the boundary, not by the renderer.
-_ALIASES = {"Resolver configuration": "DNS-001"}
+_ALIASES = {
+    "Resolver configuration": "DNS-001",
+    "Local VPN interface inside Kali": "NET-001",
+    "Hostname entropy": "HST-001",
+}
 
 
 def normalize_group(
@@ -65,9 +69,18 @@ def normalize_group(
     for finding in findings:
         key = finding.control_id or by_title.get(finding.title) or _ALIASES.get(finding.title)
         if key in valid and key not in found:
-            found[key] = replace(finding, control_id=key)
+            found[key] = replace(
+                finding, control_id=key,
+                outcome=(
+                    finding.outcome if finding.execution == ExecutionState.COMPLETED
+                    else CheckOutcome.UNKNOWN
+                ),
+            )
         else:
-            diagnostics.append(replace(finding, category="Engine"))
+            diagnostics.append(replace(
+                finding, category="Engine", control_id="", severity=Severity.INFO,
+                outcome=CheckOutcome.UNKNOWN, execution=ExecutionState.ERROR,
+            ))
     result = []
     for control in controls:
         if control.id in found:

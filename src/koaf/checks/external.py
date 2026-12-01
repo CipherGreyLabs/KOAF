@@ -67,7 +67,10 @@ def _validated_request(url: str) -> Request:
     parsed = urlsplit(url)
     if parsed.scheme != "https" or parsed.hostname not in _ALLOWED_EXTERNAL_HOSTS:
         raise ValueError("External lookup URL is not permitted")
-    if parsed.username or parsed.password or parsed.port not in {None, 443}:
+    if (
+        parsed.username is not None or parsed.password is not None
+        or parsed.port not in {None, 443}
+    ):
         raise ValueError("External lookup URL contains unsupported authority data")
     return Request(url, headers={"User-Agent": f"SCOPE/{__version__}"})
 
@@ -121,6 +124,7 @@ def check_external(enabled: bool = False) -> list[Finding]:
             Finding(
                 category="External",
                 title="Public IPv4",
+                control_id="EXT-001",
                 status="Skipped by user",
                 execution=ExecutionState.SKIPPED,
                 severity=Severity.INFO,
@@ -183,9 +187,13 @@ def check_external(enabled: bool = False) -> list[Finding]:
             Finding(
                 category="External",
                 title="External provider classification",
+                control_id="EXT-002",
                 status=provider_type,
                 severity=Severity.INFO,
-                outcome=CheckOutcome.INFO,
+                outcome=(
+                    CheckOutcome.UNKNOWN if provider_type == "Unknown provider type"
+                    else CheckOutcome.INFO
+                ),
                 details=(
                     "Classifies the visible external provider using public IP registration data. "
                     "This is a heuristic, not proof of VPN or ISP usage."
@@ -203,7 +211,10 @@ def check_external(enabled: bool = False) -> list[Finding]:
                 execution=ExecutionState.SKIPPED if ip is None else ExecutionState.ERROR,
                 severity=Severity.INFO,
                 outcome=CheckOutcome.UNKNOWN,
-                details="Provider classification failed. Public IPv4 detection still completed.",
+                details=(
+                    "IPv4 observation unavailable." if ip is None
+                    else "Provider metadata could not be retrieved or interpreted."
+                ),
                 evidence=str(exc),
                 sensitive_evidence=True,
             )
@@ -217,6 +228,7 @@ def check_external(enabled: bool = False) -> list[Finding]:
             Finding(
                 category="External",
                 title="Public IPv6",
+                control_id="EXT-003",
                 status=ipv6,
                 severity=Severity.MEDIUM,
                 outcome=CheckOutcome.REVIEW,
@@ -237,7 +249,7 @@ def check_external(enabled: bool = False) -> list[Finding]:
                 severity=Severity.INFO,
                 outcome=CheckOutcome.UNKNOWN,
                 details=(
-                    "KOAF could not detect a public IPv6 address through the external lookup. "
+                    "SCOPE could not detect a public IPv6 address through the external lookup. "
                     "This is inconclusive and does not prove that IPv6 egress is absent."
                 ),
             )

@@ -28,11 +28,13 @@ def _demo_findings():
     ]
 
 
-def _request(server, path, *, host=None, origin=None):
+def _request(server, path, *, host=None, origin=None, fetch_site=None):
     connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
     headers = {"Host": host or f"127.0.0.1:{server.server_port}"}
     if origin is not None:
         headers["Origin"] = origin
+    if fetch_site is not None:
+        headers["Sec-Fetch-Site"] = fetch_site
     connection.request("GET", path, headers=headers)
     response = connection.getresponse()
     body = response.read()
@@ -99,6 +101,12 @@ def test_dashboard_http_is_private_and_assets_are_served():
 
         status, _, _ = _request(server, base, origin="https://evil.example")
         assert status == 403
+
+        status, _, _ = _request(server, base, fetch_site="cross-site")
+        assert status == 403
+
+        status, _, _ = _request(server, base + "api/report?" + "&".join("x=1" for _ in range(9)))
+        assert status == 400
     finally:
         server.shutdown()
         server.server_close()

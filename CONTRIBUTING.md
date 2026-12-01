@@ -1,52 +1,17 @@
-# Contributing to KOAF
+# Contributing to SCOPE
 
-Thanks for your interest in contributing.
+Bug fixes, tests and new read-only configuration checks are welcome.
 
-KOAF is a beginner-friendly Kali Linux OPSEC and privacy audit tool. Contributions should keep the project safe, educational, and transparent.
-
-## Good contributions
-
-Helpful contributions include:
-
-- Clearer beginner explanations
-- Safer audit checks
-- Better tests
-- Documentation improvements
-- Bug fixes
-- Privacy-preserving reporting improvements
-
-## Avoid
-
-Please avoid contributions that add:
-
-- Silent system modifications
-- Anti-forensics behavior
-- Log deletion
-- Credential collection
-- Stealth or evasion features
-- Claims that KOAF guarantees anonymity
-
-## Development setup
+Install the development dependencies in a virtual environment:
 
 ```bash
-git clone https://github.com/CipherGreyLabs/KOAF.git
-cd KOAF
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .[dev]
-```
-
-## Checks before submitting
-
-```bash
-python -m compileall src/koaf
+python -m pip install -e ".[dev]"
 ruff check .
-pytest
+python -m pytest
 ```
 
-## Style
+Run browser or platform tests when changing those components. Keep changes focused and explain what was tested in the pull request.
 
-- Keep output beginner friendly
-- Prefer read-only checks
-- Explain limitations honestly
-- Mark sensitive output as sensitive when it may include IPs, routes, hostnames, profile names, or machine identifiers
+Use fictional fixtures and reserved IP ranges. Never include personal information, credentials, actual system reports or private paths in a commit, issue or screenshot. Redact diagnostic output before posting it.
+
+New checks should have a stable control ID, distinguish unknown results from confirmed observations and leave system settings unchanged. External requests must be explicitly enabled by the user.

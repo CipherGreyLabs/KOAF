@@ -29,9 +29,9 @@ def _mock_network_command(argv, timeout=3):
 def test_vpn_check_matches_interfaces_not_arbitrary_output(monkeypatch):
     monkeypatch.setattr(network_checks, "run_cmd", _mock_network_command)
     findings = network_checks.check_network()
-    vpn = next(f for f in findings if f.title == "Local VPN interface inside Kali")
+    vpn = next(f for f in findings if f.control_id == "NET-001")
     route = next(f for f in findings if f.title == "Default route")
-    assert vpn.status == "Not detected inside Kali"
+    assert vpn.status == "No tunnel type observed"
     assert route.status == "default via 192.0.2.1 dev eth0"
 
 
@@ -40,7 +40,7 @@ def test_network_reports_unknown_when_ip_tool_fails(monkeypatch):
         network_checks, "run_cmd", lambda _argv, timeout=3: CmdResult(127, "", "missing")
     )
     findings = network_checks.check_network()
-    assert next(f for f in findings if f.title == "Local VPN interface inside Kali").status == (
+    assert next(f for f in findings if f.control_id == "NET-001").status == (
         "Unable to inspect interfaces"
     )
     assert next(f for f in findings if f.title == "IPv6 exposure").status == (
@@ -69,7 +69,7 @@ def test_firefox_parser_ignores_comments_and_uses_last_assignment():
     assert settings["media.peerconnection.enabled"] == "false"
 
 
-def test_firefox_user_js_overrides_stored_pref(tmp_path, monkeypatch):
+def test_firefox_startup_override_is_not_live_policy(tmp_path, monkeypatch):
     profile = tmp_path / ".mozilla" / "firefox" / "test.default-release"
     profile.mkdir(parents=True)
     (profile / "prefs.js").write_text(
@@ -83,7 +83,8 @@ def test_firefox_user_js_overrides_stored_pref(tmp_path, monkeypatch):
     finding = next(
         f for f in firefox_checks.check_firefox() if f.title == "Firefox WebRTC exposure"
     )
-    assert finding.status == "Configured as recommended"
+    assert finding.status == "Startup override differs from stored preference"
+    assert finding.outcome.value == "UNKNOWN"
 
 
 def test_redirect_to_unapproved_host_is_rejected_before_request():
@@ -101,12 +102,16 @@ def test_redirect_to_unapproved_host_is_rejected_before_request():
 def test_external_ipv4_response_is_validated_before_provider_lookup(monkeypatch):
     monkeypatch.setattr(external_checks, "_http_text", lambda *_a, **_kw: "not-an-ip")
 
+    calls = []
+
     def unexpected_provider_lookup(*_a, **_kw):
+        calls.append(True)
         raise AssertionError("Provider lookup must not occur for an invalid IP")
 
     monkeypatch.setattr(external_checks, "_http_json", unexpected_provider_lookup)
     findings = external_checks.check_external(enabled=True)
     assert len(findings) == 3
     assert findings[0].status == "Unable to retrieve"
+    assert not calls
     assert findings[1].execution.value == "SKIPPED"
     assert findings[2].outcome.value == "UNKNOWN"

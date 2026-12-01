@@ -47,7 +47,7 @@ def test_score_reports_medium_when_medium_findings_exist():
 
 def test_engine_failure_details_are_redacted(monkeypatch):
     def fail_with_local_path():
-        raise PermissionError("/home/alice/.mozilla/firefox/private-profile")
+        raise PermissionError("/fixture/firefox/profile")
 
     monkeypatch.setattr(engine_module.platform, "system", lambda: "Linux")
     monkeypatch.setattr(engine_module, "check_network", fail_with_local_path)
@@ -103,7 +103,7 @@ def test_correlation_alerts_do_not_increase_summary_risk():
 
 def test_engine_check_failure_reports_unknown_not_a_confirmed_high_risk(monkeypatch):
     def fail():
-        raise PermissionError("/home/tester/private-profile")
+        raise PermissionError("/fixture/profile")
 
     monkeypatch.setattr(engine_module.platform, "system", lambda: "Linux")
     monkeypatch.setattr(engine_module, "check_network", fail)

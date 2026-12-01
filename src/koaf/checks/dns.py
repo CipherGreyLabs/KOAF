@@ -1,91 +1,69 @@
-"""Local DNS resolver checks."""
+"""Read local DNS configuration. No DNS queries are sent."""
 
 import ipaddress
 from pathlib import Path
 
-from koaf.models import CheckOutcome, Finding, Severity
+from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 from koaf.shell import run_cmd
 
 
 def check_dns() -> list[Finding]:
-    """Inspect local resolver configuration without modifying it."""
     resolv = Path("/etc/resolv.conf")
-    if not resolv.exists():
-        return [
-            Finding(
-                category="DNS",
-                title="Resolver configuration",
-                status="Missing /etc/resolv.conf",
-                severity=Severity.HIGH,
-                outcome=CheckOutcome.REVIEW,
-                details="The system resolver configuration file could not be found.",
-            )
-        ]
+    try:
+        with resolv.open(encoding="utf-8", errors="replace") as stream:
+            text = stream.read(262_145)
+        if len(text) > 262_144:
+            raise ValueError("Resolver file exceeds size limit")
+    except (OSError, ValueError):
+        return [Finding(
+            "DNS", "Configured resolvers", "Resolver file unavailable", Severity.INFO,
+            "The local resolver configuration could not be read.",
+            control_id="DNS-001", outcome=CheckOutcome.UNKNOWN,
+            execution=ExecutionState.ERROR,
+        )]
 
-    text = resolv.read_text(errors="ignore")
     resolvers = []
+    invalid = 0
     for line in text.splitlines():
-        line = line.strip()
-        parts = line.split()
-        if len(parts) >= 2 and parts[0] == "nameserver":
-            try:
-                resolvers.append(str(ipaddress.ip_address(parts[1])))
-            except ValueError:
-                continue
+        parts = line.split("#", 1)[0].split()
+        if not parts or parts[0] != "nameserver":
+            continue
+        try:
+            address = ipaddress.ip_address(parts[1])
+            if address.is_unspecified or address.is_multicast:
+                raise ValueError("Not a unicast resolver")
+            resolvers.append(address)
+        except (IndexError, ValueError):
+            invalid += 1
 
-    if not resolvers:
-        return [
-            Finding(
-                category="DNS",
-                title="Configured resolvers",
-                status="No resolvers detected",
-                severity=Severity.HIGH,
-                outcome=CheckOutcome.REVIEW,
-                details="No nameserver entries were found in /etc/resolv.conf.",
-            )
-        ]
+    findings = [Finding(
+        "DNS", "Configured resolvers",
+        f"{len(resolvers)} valid nameserver entries; {invalid} invalid",
+        Severity.MEDIUM if invalid or not resolvers else Severity.INFO,
+        "Nameserver entries in resolv.conf; actual query paths are not established.",
+        evidence=", ".join(str(address) for address in resolvers),
+        sensitive_evidence=True, control_id="DNS-001",
+        outcome=CheckOutcome.REVIEW if invalid or not resolvers else CheckOutcome.INFO,
+    )]
+    if not any(address.is_loopback for address in resolvers):
+        findings.append(Finding(
+            "DNS", "Local DNS stub resolver",
+            "No loopback resolver configured" if resolvers else "Resolver status unknown",
+            Severity.INFO, "Upstream stub inspection is not applicable without a loopback entry.",
+            control_id="DNS-002", outcome=CheckOutcome.UNKNOWN,
+            execution=ExecutionState.NOT_APPLICABLE if resolvers else ExecutionState.SKIPPED,
+        ))
+        return findings
 
-    findings = [
-        Finding(
-            category="DNS",
-            title="Configured resolvers",
-            status=", ".join(resolvers),
-            severity=Severity.LOW,
-            outcome=CheckOutcome.INFO,
-            details="Parses /etc/resolv.conf to identify configured DNS resolvers.",
-            sensitive=True,
-        )
-    ]
-
-    if any(ipaddress.ip_address(resolver).is_loopback for resolver in resolvers):
-        resolved = run_cmd(["resolvectl", "status"], timeout=3)
-        if resolved.returncode == 0 and resolved.stdout:
-            details = (
-                "A local DNS stub resolver was detected. KOAF captured resolvectl status so "
-                "users can inspect the real upstream DNS servers."
-            )
-            evidence = resolved.stdout[:1200]
-        else:
-            details = "A local DNS stub resolver was detected. Upstream DNS was not collected."
-            evidence = resolved.stderr
-
-        findings.append(
-            Finding(
-                category="DNS",
-                title="Local DNS stub resolver",
-                status=(
-                    "Detected" if resolved.returncode == 0 and resolved.stdout
-                    else "Detected, upstream unknown"
-                ),
-                severity=Severity.INFO,
-                outcome=(
-                    CheckOutcome.INFO if resolved.returncode == 0 and resolved.stdout
-                    else CheckOutcome.UNKNOWN
-                ),
-                details=details,
-                evidence=evidence,
-                sensitive_evidence=bool(evidence),
-            )
-        )
-
+    result = run_cmd(["resolvectl", "status"], timeout=3)
+    available = result.returncode == 0 and bool(result.stdout)
+    findings.append(Finding(
+        "DNS", "Local DNS stub resolver",
+        "Detected" if available else "Detected, upstream unknown", Severity.INFO,
+        "Local resolver status, not proof of actual DNS query routing.",
+        evidence=result.stdout[:4096] if available else "",
+        sensitive_evidence=True, control_id="DNS-002",
+        outcome=CheckOutcome.INFO if available else CheckOutcome.UNKNOWN,
+        execution=ExecutionState.COMPLETED if available else ExecutionState.ERROR,
+    ))
     return findings

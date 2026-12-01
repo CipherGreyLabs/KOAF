@@ -14,7 +14,8 @@ def check_host() -> list[Finding]:
     findings = [
         Finding(
             category="Host",
-            title="Hostname entropy",
+            title="Hostname",
+            control_id="HST-001",
             status=hostname,
             severity=Severity.INFO,
             outcome=CheckOutcome.INFO,
@@ -32,6 +33,7 @@ def check_host() -> list[Finding]:
             Finding(
                 category="Host",
                 title="Machine ID presence",
+                control_id="HST-002",
                 status="Present",
                 severity=Severity.INFO,
                 outcome=CheckOutcome.INFO,

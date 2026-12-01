@@ -9,18 +9,38 @@ from koaf.models import CheckOutcome, ExecutionState, Finding
 _OUTCOMES = tuple(CheckOutcome)
 
 
+def primary_controls(findings: list[Finding]) -> list[Finding]:
+    """Return applicable controls, excluding diagnostic and correlation rows."""
+    seen: set[str] = set()
+    result = []
+    for finding in findings:
+        if finding.category in {"Summary", "Correlation", "Engine"}:
+            continue
+        if finding.execution == ExecutionState.NOT_APPLICABLE:
+            continue
+        if finding.control_id:
+            if finding.control_id in seen:
+                continue
+            seen.add(finding.control_id)
+        result.append(finding)
+    return result
+
+
+def effective_outcome(finding: Finding) -> CheckOutcome:
+    if finding.execution != ExecutionState.COMPLETED:
+        return CheckOutcome.UNKNOWN
+    return finding.outcome
+
+
 def summarize_coverage(findings: list[Finding]) -> dict:
     """Describe coverage of reported checks, without an invented anonymity score."""
-    controls = [
-        f for f in findings
-        if f.category not in {"Summary", "Correlation", "Engine"}
-        and f.execution != ExecutionState.NOT_APPLICABLE
-    ]
-    counts = Counter(f.outcome for f in controls)
-    execution = Counter(f.execution for f in findings if f.control_id)
+    controls = primary_controls(findings)
+    counts = Counter(effective_outcome(f) for f in controls)
+    registered = {f.control_id: f for f in reversed(findings) if f.control_id}
+    execution = Counter(f.execution for f in registered.values())
     category_totals: dict[str, Counter] = {}
     for finding in controls:
-        category_totals.setdefault(finding.category, Counter())[finding.outcome] += 1
+        category_totals.setdefault(finding.category, Counter())[effective_outcome(finding)] += 1
 
     unknown = counts[CheckOutcome.UNKNOWN]
     assessed = len(controls) - unknown
