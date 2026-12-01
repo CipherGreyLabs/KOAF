@@ -88,7 +88,18 @@ class DashboardServer(ThreadingHTTPServer):
             self._slots.release()
 
     def session_valid(self) -> bool:
-        return time.monotonic() < self._expires_at
+        if time.monotonic() < self._expires_at:
+            return True
+        self.session.close()
+        return False
+
+    def service_actions(self) -> None:
+        # Called by serve_forever even without incoming requests.
+        self.session_valid()
+
+    def server_close(self) -> None:
+        self.session.close()
+        super().server_close()
 
     def handle_error(self, request, client_address):
         # Do not print request paths or exception data from a private session.
@@ -99,6 +110,7 @@ class DashboardServer(ThreadingHTTPServer):
         return f"http://127.0.0.1:{self.server_port}/{self.session_token}/"
 
     def report(self, redact: bool = True) -> dict:
+        self.session_valid()
         redact = redact or self.redaction_locked
         return {
             **self.session.report(redact),
@@ -217,7 +229,7 @@ def launch_dashboard(
     open_browser: bool = True,
     runner: Runner | None = None,
 ) -> None:
-    """Show the same audit in a private browser UI until interrupted."""
+    """Consume the initial report lists and show a private UI until interrupted."""
     server = DashboardServer(
         findings,
         alerts,
@@ -225,6 +237,9 @@ def launch_dashboard(
         redaction_locked=redaction_locked,
         runner=runner,
     )
+    # The CLI transfers ownership of these lists to this entry point.
+    findings.clear()
+    alerts.clear()
     print("SCOPE dashboard (local-only):", server.dashboard_url, flush=True)
     print("Session expires after 12 hours. Restart SCOPE to open a new dashboard.")
     print("Press Ctrl+C to close. No report is uploaded or saved automatically.")
