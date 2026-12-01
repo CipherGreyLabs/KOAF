@@ -195,6 +195,9 @@ jobs:
     name: Python distribution
     runs-on: ubuntu-latest
     needs: dependency-audit
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -241,6 +244,7 @@ jobs:
 
   package-windows:
     name: Windows standalone executable
+    needs: dependency-audit
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
