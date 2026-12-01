@@ -87,3 +87,29 @@ def test_strict_exit_codes_preserve_default_behavior():
     assert _audit_exit_code([unknown], True) == 3
     assert _audit_exit_code([review], True) == 4
     assert _audit_exit_code([unknown, review], True) == 4
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Native Windows file handles")
+def test_windows_safe_file_open(tmp_path):
+    from koaf.winfiles import open_local_file
+
+    path = tmp_path / "prefs.js"
+    path.write_bytes(b"fixture")
+    with os.fdopen(open_local_file(path), "rb") as stream:
+        assert stream.read() == b"fixture"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Native Windows file handles")
+def test_windows_safe_file_rejects_reparse_parent(tmp_path):
+    from koaf.winfiles import open_local_file
+
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "prefs.js").write_bytes(b"fixture")
+    linked = tmp_path / "linked"
+    try:
+        linked.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip("Runner cannot create symbolic links")
+    with pytest.raises((OSError, ValueError)):
+        open_local_file(linked / "prefs.js")
