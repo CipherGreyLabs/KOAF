@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import subprocess  # nosec B404
+import threading
+import time
 from dataclasses import dataclass
+
+_MAX_OUTPUT = 2_000_000
 
 
 @dataclass(frozen=True)
@@ -11,22 +15,81 @@ class CmdResult:
     stderr: str
 
 
-def run_cmd(argv: list[str], timeout: int = 3) -> CmdResult:
+def run_cmd(
+    argv: list[str], timeout: float = 3, *, max_output: int = _MAX_OUTPUT,
+) -> CmdResult:
+    """Capture both streams within one byte budget and deadline."""
+    if timeout <= 0 or max_output <= 0:
+        raise ValueError("Command limits must be positive")
+
+    deadline = time.monotonic() + timeout
     try:
-        # Callers pass fixed argument lists; shell expansion is intentionally disabled.
-        result = subprocess.run(  # nosec B603
-            argv,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            capture_output=True,
-            timeout=timeout,
-            check=False,
+        process = subprocess.Popen(  # nosec B603
+            argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, bufsize=0,
         )
-        return CmdResult(result.returncode, result.stdout.strip(), result.stderr.strip())
-    except subprocess.TimeoutExpired:
-        return CmdResult(124, "", "Command timed out")
-    except FileNotFoundError as exc:
-        return CmdResult(127, "", str(exc))
-    except Exception as exc:
-        return CmdResult(1, "", str(exc))
+    except FileNotFoundError:
+        return CmdResult(127, "", "Command not found")
+    except OSError:
+        return CmdResult(1, "", "Command could not start")
+
+    buffers = [bytearray(), bytearray()]
+    limit_hit = threading.Event()
+    read_failed = threading.Event()
+    lock = threading.Lock()
+
+    def drain(stream, buffer):
+        try:
+            while not limit_hit.is_set():
+                chunk = stream.read(65536)
+                if not chunk:
+                    break
+                with lock:
+                    remaining = max_output - sum(map(len, buffers))
+                    if len(chunk) > remaining:
+                        limit_hit.set()
+                        break
+                    buffer.extend(chunk)
+        except OSError:
+            read_failed.set()
+        finally:
+            stream.close()
+
+    readers = [
+        threading.Thread(target=drain, args=(stream, buffer), daemon=True)
+        for stream, buffer in zip((process.stdout, process.stderr), buffers, strict=True)
+    ]
+    for reader in readers:
+        reader.start()
+
+    reason = None
+    try:
+        while True:
+            if limit_hit.is_set():
+                reason = CmdResult(125, "", "Command output exceeded limit")
+                break
+            if read_failed.is_set():
+                reason = CmdResult(1, "", "Command output could not be read")
+                break
+            if process.poll() is not None and not any(t.is_alive() for t in readers):
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                reason = CmdResult(124, "", "Command timed out")
+                break
+            time.sleep(min(0.01, remaining))
+    finally:
+        if process.poll() is None:
+            process.kill()
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+
+    if reason is not None:
+        return reason
+    return CmdResult(
+        process.returncode,
+        buffers[0].decode("utf-8", errors="replace").strip(),
+        buffers[1].decode("utf-8", errors="replace").strip(),
+    )

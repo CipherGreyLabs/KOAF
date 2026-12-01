@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import os
 import stat
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 
@@ -34,8 +33,15 @@ def setup_logger(
 
 class _BoundedLogHandler(logging.StreamHandler):
     def emit(self, record: logging.LogRecord) -> None:
-        if os.fstat(self.stream.fileno()).st_size < 500_000:
-            super().emit(record)
+        try:
+            message = self.format(record) + self.terminator
+            remaining = 500_000 - os.fstat(self.stream.fileno()).st_size
+            if len(message.encode("utf-8")) <= remaining:
+                self.stream.write(message)
+                self.flush()
+        except (OSError, ValueError, UnicodeError):
+            # Logging must not expose exception details or interrupt the audit.
+            pass
 
     def close(self) -> None:
         try:
@@ -58,7 +64,7 @@ def _open_private_posix_log(directory: Path):
             if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid() or meta.st_nlink != 1:
                 raise RuntimeError("SCOPE requires a private regular log file")
             os.fchmod(fd, 0o600)
-            return os.fdopen(fd, "a", encoding="utf-8")
+            return os.fdopen(fd, "a", encoding="utf-8", newline="")
         except BaseException:
             os.close(fd)
             raise
@@ -76,10 +82,12 @@ def _add_private_file_handler(logger: logging.Logger) -> None:
     formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
     if os.name == "posix":
         file_handler = _BoundedLogHandler(_open_private_posix_log(log_directory))
+    elif os.name == "nt":
+        from koaf.winlog import open_private_log
+
+        file_handler = _BoundedLogHandler(open_private_log(log_directory))
     else:
-        # Windows does not offer POSIX descriptor-relative no-follow semantics.
-        # This opt-in path inherits the user's existing directory ACL.
-        file_handler = RotatingFileHandler(log_path, maxBytes=500_000, backupCount=3)
+        raise RuntimeError("Private file logging is not supported on this platform")
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(formatter)
     logger.addHandler(file_handler)

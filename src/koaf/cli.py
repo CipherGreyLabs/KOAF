@@ -65,7 +65,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging.")
     parser.add_argument(
-        "--log-file", action="store_true", help="Opt in to writing private logs/koaf.log."
+        "--log-file", action="store_true",
+        help="Opt in to writing a private log in the logs directory."
     )
     return parser.parse_args()
 
@@ -156,11 +157,15 @@ def main() -> int:
         console.print("[red]No mode selected.[/red] Use: scope --audit or scope --gui")
         return 2
 
-    logger = setup_logger(
-        verbose=args.verbose,
-        enable_console=not (args.json or args.gui),
-        enable_file=args.log_file,
-    )
+    try:
+        logger = setup_logger(
+            verbose=args.verbose,
+            enable_console=not (args.json or args.gui),
+            enable_file=args.log_file,
+        )
+    except (OSError, RuntimeError):
+        Console(stderr=True).print("[red]Could not open a private log. Audit not started.[/red]")
+        return 2
 
     if not args.json and not args.gui:
         console.print(f"[bold cyan]SCOPE[/bold cyan] v{__version__}")

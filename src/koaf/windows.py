@@ -131,6 +131,18 @@ def _disabled(value: object) -> bool:
     return value is False or str(value).strip().lower() in {"false", "0", "off"}
 
 
+def _known_state(value: object) -> bool:
+    return str(value).strip().lower() in {"true", "false", "0", "1", "on", "off"}
+
+
+def _security_rows(rows: list[dict] | None, fields: tuple[str, ...]) -> list[dict] | None:
+    if rows is None or any(
+        not _known_state(row.get(field)) for row in rows for field in fields
+    ):
+        return None
+    return rows
+
+
 def check_endpoint() -> list[Finding]:
     firewall = _query("Get-NetFirewallProfile | Select-Object Name,Enabled")
     defender = _query(
@@ -139,6 +151,9 @@ def check_endpoint() -> list[Finding]:
     bitlocker = _query(
         "Get-BitLockerVolume | Select-Object MountPoint,ProtectionStatus,VolumeStatus"
     )
+    firewall = _security_rows(firewall, ("Enabled",))
+    defender = _security_rows(defender, ("AntivirusEnabled", "RealTimeProtectionEnabled"))
+    bitlocker = _security_rows(bitlocker, ("ProtectionStatus",))
     return [
         _observed(
             "WIN-001", "Endpoint", "Windows firewall profiles", firewall,
