@@ -41,7 +41,8 @@ def show_message(message: str, *, error: bool = False) -> None:  # pragma: no co
 
 
 def _startfile(url: str) -> None:
-    os.startfile(url)  # type: ignore[attr-defined]
+    # The URL is generated locally and points only at the private dashboard.
+    os.startfile(url)  # type: ignore[attr-defined]  # nosec B606
 
 
 def open_dashboard_url(url: str) -> bool:
@@ -140,8 +141,8 @@ class ScopeWindow:  # pragma: no cover - exercised by the packaged GUI smoke tes
         icon_ico = files("koaf").joinpath("assets", "scope.ico")
         try:
             self.root.iconbitmap(default=str(icon_ico))
-        except Exception:
-            pass
+        except (OSError, tk.TclError):
+            self.root.iconname("SCOPE")
         self.root.resizable(False, False)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self._queue: queue.Queue[tuple] = queue.Queue()

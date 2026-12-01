@@ -313,7 +313,7 @@ jobs:
               $setup.OriginalFilename.Trim() -cne 'SCOPE-Setup-x64.exe') {
             throw 'Windows installer version resource does not match the release'
           }
-          python packaging/smoke_installer.py release-windows/SCOPE-Setup-x64.exe
+          & ./.build-venv/Scripts/python.exe packaging/smoke_installer.py release-windows/SCOPE-Setup-x64.exe
           .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --name scope-worker-probe --distpath artifacts/worker-probe packaging/frozen_worker_probe.py
           & ./artifacts/worker-probe/scope-worker-probe.exe
           python packaging/checksums.py release-windows
