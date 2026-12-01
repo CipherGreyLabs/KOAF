@@ -1,17 +1,21 @@
 # Roadmap
 
-The current development version supports local Windows and Linux assessments, a browser dashboard and JSON output.
+SCOPE is a read-only Windows and Linux assessment tool with a local browser dashboard and versioned JSON reports.
 
-## Next
+## Release candidate checks
 
-- Test on Kali desktop and VM installations and native Windows systems without administrator rights.
-- Extend selected policy coverage where effective settings can be verified. Local policy inventories do not establish browser runtime behavior.
-- Extend endpoint checks where reliable read-only configuration data is available. The first kernel and Windows platform checks are in place.
-- Local re-audits, group progress and session-only comparisons are implemented.
-- Expand fixtures for platform-specific errors and incomplete command output.
-- Complete Windows process-tree containment, external lookup deadlines and dashboard session lifecycle. Linux process-group cleanup and fixed command paths are implemented.
-- Compare saved redacted reports across sessions through explicit import; automatic persistent history is not planned by default.
-- Verify standalone Windows and Python release artifacts in CI. Add independently verified build provenance, hash-pinned dependencies and code signing before a stable release.
+- Review the platform-specific and parser regression tests, generated input tests and measured branch coverage.
+- Check the tracked source and reachable Git history for secrets.
+- Verify the release wheel matches a clean rebuild from its source archive in the same CI environment.
+- Require successful Linux, Windows, Kali and browser tests and verified build provenance for the exact release commit.
+- Test on a Kali desktop/VM and representative non-administrator Windows installations. Hosted runners and containers do not cover these environments.
+- Review remaining filesystem race conditions and command isolation limitations. Obtain an independent security review before a stable release.
+- Verify the manual publication workflow on a candidate. The Windows executable still needs Authenticode signing; cross-environment reproducibility is not established.
+
+## Later
+
+- Expand read-only endpoint and policy checks where reliable evidence is available.
+- Add scoped control mappings and machine-readable interoperability exports.
 - Rename the repository and check package name availability before distribution.
 
-The original KOAF snapshot is retained in git history. No GitHub release or PyPI package has been published.
+The original KOAF snapshot remains in Git history. Do not treat successful CI as a certification of system security or anonymity.
