@@ -28,7 +28,7 @@ _CYAN_DARK = "#0f9fb6"
 _ERROR = "#ff9ba5"
 
 
-def show_message(message: str, *, error: bool = False) -> None:
+def show_message(message: str, *, error: bool = False) -> None:  # pragma: no cover
     """Show a native message when the Tk window cannot be created."""
     if os.name == "nt":
         flags = 0x10 if error else 0x40
@@ -58,7 +58,7 @@ def open_dashboard_url(url: str) -> bool:
         return False
 
 
-def _window_titles() -> list[tuple[int, str]]:
+def _window_titles() -> list[tuple[int, str]]:  # pragma: no cover
     if os.name != "nt":
         return []
     user32 = ctypes.windll.user32
@@ -78,7 +78,7 @@ def _window_titles() -> list[tuple[int, str]]:
     return found
 
 
-def _focus_existing_window() -> bool:
+def _focus_existing_window() -> bool:  # pragma: no cover
     user32 = ctypes.windll.user32
     user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
     user32.FindWindowW.restype = ctypes.c_void_p
@@ -92,7 +92,7 @@ def _focus_existing_window() -> bool:
     return False
 
 
-class _SingleInstance:
+class _SingleInstance:  # pragma: no cover - exercised by the packaged GUI smoke test
     def __init__(self) -> None:
         self._handle = None
         self.primary = True
@@ -118,7 +118,7 @@ class _SingleInstance:
             self._handle = None
 
 
-class ScopeWindow:
+class ScopeWindow:  # pragma: no cover - exercised by the packaged GUI smoke test
     def __init__(
         self,
         *,
@@ -366,7 +366,7 @@ class ScopeWindow:
             self._shutdown_server()
 
 
-def _prepare_windows_process() -> None:
+def _prepare_windows_process() -> None:  # pragma: no cover
     if os.name != "nt":
         return
     try:
@@ -387,7 +387,7 @@ def run_windowed(
     no_browser: bool = False,
     redaction_locked: bool = False,
     browser_opener: Callable[[str], bool] = open_dashboard_url,
-) -> int:
+) -> int:  # pragma: no cover - exercised by the packaged GUI smoke test
     """Start the GUI and return an exit code suitable for the windowed executable."""
     _prepare_windows_process()
     try:
