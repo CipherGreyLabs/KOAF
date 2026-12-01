@@ -75,11 +75,12 @@ def _read_prefs(path: Path) -> str:
         raise FileNotFoundError("Preference file unavailable")
     if os.name == "posix":
         fd = _open_posix_file(path)
+    elif os.name == "nt":
+        from koaf.winfiles import open_local_file
+
+        fd = open_local_file(path)
     else:
-        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
-        if path.is_symlink():
-            raise ValueError("Symbolic link in preference file")
-        fd = os.open(path, flags)
+        raise ValueError("Safe file inspection is not supported on this platform")
     with os.fdopen(fd, "rb") as stream:
         metadata = os.fstat(stream.fileno())
         if not stat.S_ISREG(metadata.st_mode):
