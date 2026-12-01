@@ -12,7 +12,7 @@ The control catalog defines stable IDs. Missing observations remain in the repor
 
 Sensitive values are hidden in terminal and JSON output unless explicitly requested. The dashboard starts redacted and can be locked with `--redact`. It binds to 127.0.0.1, uses a random session path and does not load remote assets. Host and origin checks, connection limits and security headers reduce exposure to web pages. Other local processes are outside this isolation model.
 
-File logging is optional. Linux uses descriptor-relative no-follow file opening. Windows logging inherits directory permissions. Reports should not be shared without checking their contents.
+File logging is optional. Linux uses descriptor-relative no-follow file opening. Windows creates new files with a protected access list for the current token user and SYSTEM. Reports should not be shared without checking their contents.
 
 ## Limits
 
@@ -20,8 +20,8 @@ File logging is optional. Linux uses descriptor-relative no-follow file opening.
 - DNS configuration is not a DNS-leak test. Loopback resolvers may forward to multiple upstream servers.
 - Stored Firefox preferences do not represent enterprise policy, browser defaults or live runtime state.
 - A failed external lookup does not prove that egress is unavailable. Provider classification is based on metadata and can be wrong.
-- The subprocess helper still captures command output in memory; command timeouts are not a complete resource limit.
-- CI tests supported code paths but cannot represent every Windows edition, permission level or Kali network configuration.
+- The command helper caps combined captured output at 2 MB and terminates the direct child on timeout. It does not contain arbitrary descendant processes.
+- CI includes an offline non-root Kali container, not a desktop or VM. The Windows runner does not establish behavior for every Windows edition or permission level.
 
 ## Before release
 

@@ -4,10 +4,10 @@ The current development version supports local Windows and Linux assessments, a 
 
 ## Next
 
-- Test on Kali desktop and VM installations and Windows systems without administrator rights.
+- Test on Kali desktop and VM installations and native Windows systems without administrator rights.
 - Improve resolver and browser policy observations without claiming live traffic or runtime policy verification.
 - Expand fixtures for platform-specific errors and incomplete command output.
-- Review subprocess output limits, Windows log permissions and dashboard session handling.
+- Review process-tree cleanup and dashboard session handling. The command helper now limits captured output; Windows creates private log files.
 - Add optional local report history and comparison.
 - Build release artifacts, checksums and an SBOM. Publish only tested versions.
 - Rename the repository and check package name availability before distribution.

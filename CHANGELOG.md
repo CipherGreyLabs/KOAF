@@ -4,6 +4,11 @@
 
 ### Fixes
 
+- Limit combined command output and enforce command deadlines.
+- Create Windows logs with a protected DACL and cap individual log files at 500,000 bytes.
+- Treat incomplete Windows security status as unknown.
+- Add an offline, non-root Kali container test.
+
 - Hide sensitive terminal and JSON values by default; add `--show-sensitive`.
 - Exclude inapplicable and duplicate controls from assessment totals.
 - Correct DNS stub coverage, Windows Boolean interpretation and external provider error messages.

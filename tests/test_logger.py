@@ -79,3 +79,51 @@ def test_logger_reconfiguration_disables_old_handlers(tmp_path, monkeypatch):
         assert not logger.handlers
     finally:
         _reset_koaf_logger()
+
+
+
+def test_log_does_not_exceed_byte_limit(tmp_path, monkeypatch):
+    _reset_koaf_logger()
+    monkeypatch.chdir(tmp_path)
+    try:
+        logger = setup_logger(enable_console=False, enable_file=True)
+        logger.info("x" * 499_000)
+        logger.info("y" * 10_000)
+        paths = list((tmp_path / "logs").glob("*.log"))
+        assert len(paths) == 1
+        assert 499_000 <= paths[0].stat().st_size <= 500_000
+    finally:
+        _reset_koaf_logger()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows ACL test")
+def test_windows_log_has_protected_acl(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from koaf.shell import run_cmd
+
+    _reset_koaf_logger()
+    monkeypatch.chdir(tmp_path)
+    try:
+        logger = setup_logger(enable_console=False, enable_file=True)
+        logger.info("Test message")
+        paths = list((tmp_path / "logs").glob("scope-*.log"))
+        assert len(paths) == 1
+        assert "Test message" in paths[0].read_text(encoding="utf-8")
+        exe = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        script = (
+            "$ErrorActionPreference='Stop'; "
+            "$p=(Get-ChildItem -LiteralPath logs -Filter 'scope-*.log').FullName; "
+            "$a=Get-Acl -LiteralPath $p; "
+            "if (-not $a.AreAccessRulesProtected) { exit 1 }; "
+            "$rules=@($a.GetAccessRules($true,$true,"
+            "[System.Security.Principal.SecurityIdentifier])); "
+            "$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
+            "if ($rules.Count -ne 2) { exit 2 }; "
+            "if (@($rules | Where-Object { $_.IsInherited -or "
+            "$_.IdentityReference.Value -notin @($sid,'S-1-5-18') }).Count) { exit 3 }"
+        )
+        assert run_cmd([str(exe), "-NoProfile", "-NonInteractive", "-Command", script],
+                       timeout=15).returncode == 0
+    finally:
+        _reset_koaf_logger()

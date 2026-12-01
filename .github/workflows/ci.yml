@@ -149,3 +149,18 @@ jobs:
         run: |
           python -m pip wheel --no-deps . --wheel-dir dist
           python -c "from pathlib import Path; from zipfile import ZipFile; p=next(Path('dist').glob('scope_assessment-*.whl')); assert 'koaf/assets/index.html' in ZipFile(p).namelist()"
+
+  kali-smoke:
+    name: Kali offline audit (non-root)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Build Kali test image
+        run: git archive HEAD | docker build -f tests/kali/Dockerfile -t scope-kali-test -
+      - name: Run audit without network or privileges
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32m scope-kali-test

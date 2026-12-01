@@ -37,7 +37,7 @@ The previous `koaf` command still works. The local package is named `scope-asses
 | Firewall, Defender, BitLocker | Not applicable | PowerShell |
 | Public IP and provider | Opt-in | Opt-in |
 
-Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissions or features; unavailable results are reported as unknown. CI includes a native Windows smoke test and Linux tests. Kali desktop and VM configurations still need separate testing.
+Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissions or features; unavailable results are reported as unknown. CI includes a native Windows smoke test and an offline, non-root Kali container test. Kali desktop and VM configurations still need separate testing.
 
 ## Reports and privacy
 
@@ -45,7 +45,7 @@ Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissio
 - The GUI starts redacted. `--gui --redact` disables the reveal action for the session.
 - The dashboard runs on loopback with bundled assets. Its private session URL is not intended for sharing.
 - External requests to ipify and ipinfo require `--external`. These services receive the IP address visible to them; the system's proxy settings may affect the observation.
-- No reports or logs are written automatically. `--log-file` enables local diagnostics; Windows log access depends on directory permissions.
+- No reports or logs are written automatically. `--log-file` enables local diagnostics; Windows creates a new log with an explicit user and SYSTEM access list. Linux uses a no-follow file handle.
 - Control IDs, outcomes and execution states are included in JSON. Coverage excludes controls that do not apply. Correlation notes are not counted as separate risks.
 - The browser can export JSON or print the current view to PDF.
 
@@ -59,6 +59,6 @@ python -m pytest
 ruff check .
 ```
 
-CI runs on Linux and Windows, with Chromium and Firefox dashboard tests. See [the roadmap](docs/ROADMAP.md) and [security notes](docs/SECURITY_ARCHITECTURE_REVIEW.md) for limitations.
+CI runs on Linux and Windows, with Chromium and Firefox dashboard tests and an offline Kali container check. See [the roadmap](docs/ROADMAP.md) and [security notes](docs/SECURITY_ARCHITECTURE_REVIEW.md) for limitations.
 
 MIT license.

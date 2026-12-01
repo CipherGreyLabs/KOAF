@@ -96,3 +96,16 @@ def test_windows_numeric_status_values(monkeypatch):
 def test_empty_windows_route_inventory_is_observed(monkeypatch):
     monkeypatch.setattr(windows, "_query", lambda _: [])
     assert windows.check_network()[1].outcome == CheckOutcome.INFO
+
+
+def test_windows_missing_security_fields_are_unknown(monkeypatch):
+    monkeypatch.setattr(windows, "_query", lambda _: [{"Unexpected": True}])
+    assert all(f.outcome == CheckOutcome.UNKNOWN for f in windows.check_endpoint())
+
+
+def test_windows_access_denied_is_unknown(monkeypatch):
+    monkeypatch.setattr(
+        windows, "run_cmd",
+        lambda *_a, **_kw: CmdResult(1, "", "Access denied"),
+    )
+    assert all(f.outcome == CheckOutcome.UNKNOWN for f in windows.check_endpoint())
