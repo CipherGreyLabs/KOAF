@@ -255,7 +255,10 @@ jobs:
         with:
           python-version: "3.13"
       - name: Build executable
+        shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           python -m venv .build-venv
           .build-venv/Scripts/python.exe -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/windows-requirements.lock
           .build-venv/Scripts/python.exe -m pip check
@@ -263,7 +266,10 @@ jobs:
           .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --name scope-windows-x64 --collect-data koaf --distpath release-windows packaging/entry.py
           .build-venv/Scripts/python.exe -m pip list --format=json | Set-Content -Encoding utf8 release-windows/windows-build-inventory.json
       - name: Verify executable
+        shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           python packaging/smoke_exe.py release-windows/scope-windows-x64.exe
           python packaging/checksums.py release-windows
           python packaging/verify_release.py release-windows windows
