@@ -51,20 +51,45 @@ def _local_path(path: Path) -> bool:
     return True
 
 
+def _open_posix_file(path: Path) -> int:
+    """Walk every directory using handles; never follow linked components."""
+    path = path.absolute()
+    if not path.anchor or ".." in path.parts or len(path.parts) < 2:
+        raise ValueError("Unsupported profile path")
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    directory = os.open(path.anchor, directory_flags)
+    try:
+        for part in path.parts[1:-1]:
+            child = os.open(part, directory_flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        return os.open(
+            path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory,
+        )
+    finally:
+        os.close(directory)
+
+
 def _read_prefs(path: Path) -> str:
     if not _local_path(path):
         raise FileNotFoundError("Preference file unavailable")
-    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
-    if path.is_symlink():
-        raise ValueError("Symbolic link in preference file")
-    fd = os.open(path, flags)
-    with os.fdopen(fd, encoding="utf-8", errors="replace") as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+    if os.name == "posix":
+        fd = _open_posix_file(path)
+    else:
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+        if path.is_symlink():
+            raise ValueError("Symbolic link in preference file")
+        fd = os.open(path, flags)
+    with os.fdopen(fd, "rb") as stream:
+        metadata = os.fstat(stream.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
             raise ValueError("Not a regular preference file")
-        text = stream.read(4_000_001)
-    if len(text) > 4_000_000:
+        if getattr(metadata, "st_file_attributes", 0) & 0x400:
+            raise ValueError("Reparse point in preference file")
+        payload = stream.read(4_000_001)
+    if len(payload) > 4_000_000:
         raise ValueError("Firefox preference file exceeds audit size limit")
-    return text
+    return payload.decode("utf-8", errors="replace")
 
 
 def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
