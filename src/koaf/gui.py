@@ -1,4 +1,4 @@
-"""Private, dependency-free web dashboard for KOAF audit results.
+"""Private, dependency-free web dashboard for SCOPE audit results.
 
 The server binds only to 127.0.0.1 on an ephemeral port. Every resource is
 protected by an unpredictable session path; no telemetry, CDN, or remote assets
@@ -14,9 +14,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import parse_qs, urlsplit
 
-from koaf import __version__
-from koaf.assessment import summarize_coverage
 from koaf.models import Finding
+from koaf.report import build_report
 
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; "
@@ -45,8 +44,8 @@ class DashboardServer(ThreadingHTTPServer):
         port: int = 0,
     ) -> None:
         self.session_token = secrets.token_urlsafe(24)
-        self.findings = findings
-        self.alerts = alerts
+        self.findings = [f.redacted() for f in findings] if redaction_locked else findings
+        self.alerts = [f.redacted() for f in alerts] if redaction_locked else alerts
         self.external_enabled = external_enabled
         self.redaction_locked = redaction_locked
         super().__init__(("127.0.0.1", port), DashboardHandler)
@@ -58,20 +57,15 @@ class DashboardServer(ThreadingHTTPServer):
     def report(self, redact: bool = True) -> dict:
         redact = redact or self.redaction_locked
         return {
-            "tool": "KOAF",
-            "version": __version__,
-            "mode": "audit",
-            "redacted": redact,
+            **build_report(self.findings, self.alerts, redact=redact),
             "redaction_locked": self.redaction_locked,
             "external_enabled": self.external_enabled,
-            "assessment": summarize_coverage(self.findings),
-            "findings": [item.to_dict(redact=redact) for item in self.findings],
-            "correlation_alerts": [item.to_dict(redact=redact) for item in self.alerts],
         }
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
     server: DashboardServer
+    timeout = 10
 
     def log_message(self, format: str, *args) -> None:
         # Requests, paths and session tokens must not be logged.
@@ -105,7 +99,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send(403, b"Forbidden", "text/plain; charset=utf-8")
             return
 
-        parsed = urlsplit(self.path)
+        try:
+            parsed = urlsplit(self.path)
+        except ValueError:
+            self._send(400, b"Invalid request", "text/plain; charset=utf-8")
+            return
         prefix = f"/{self.server.session_token}/"
         if not parsed.path.startswith(prefix):
             self._send(404, b"Not found", "text/plain; charset=utf-8")
@@ -151,13 +149,13 @@ def launch_dashboard(
         external_enabled=external_enabled,
         redaction_locked=redaction_locked,
     )
-    print("KOAF dashboard (local-only):", server.dashboard_url)
+    print("SCOPE dashboard (local-only):", server.dashboard_url)
     print("Press Ctrl+C to close. No report is uploaded or saved automatically.")
     try:
         if open_browser:
             webbrowser.open(server.dashboard_url)
         server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:
-        print("\nKOAF dashboard closed.")
+        print("\nSCOPE dashboard closed.")
     finally:
         server.server_close()

@@ -49,6 +49,7 @@ def test_engine_failure_details_are_redacted(monkeypatch):
     def fail_with_local_path():
         raise PermissionError("/home/alice/.mozilla/firefox/private-profile")
 
+    monkeypatch.setattr(engine_module.platform, "system", lambda: "Linux")
     monkeypatch.setattr(engine_module, "check_network", fail_with_local_path)
     monkeypatch.setattr(engine_module, "check_dns", lambda: [])
     monkeypatch.setattr(engine_module, "check_external", lambda enabled: [])

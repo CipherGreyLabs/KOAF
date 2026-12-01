@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="referrer" content="no-referrer">
-  <title>KOAF / Privacy posture</title>
+  <title>SCOPE / Privacy posture</title>
   <link rel="stylesheet" href="assets/app.css">
   <script src="assets/app.js" defer></script>
 </head>
@@ -13,8 +13,8 @@
   <div class="app">
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true"><span>◇</span></div>
-        <div><strong>KOAF</strong><small>OPSEC / AUDIT</small></div>
+        <div class="brand-mark" aria-hidden="true"><span>◎</span></div>
+        <div><strong>SCOPE</strong><small>SECURITY / PRIVACY</small></div>
       </div>
       <div class="side-label">WORKSPACE</div>
       <nav aria-label="Finding categories" id="categoryNav">
@@ -23,7 +23,7 @@
       <div class="sidebar-bottom">
         <div class="side-line"><span class="status-dot"></span> Local session</div>
         <p>Runs on your machine. No cloud dashboard, analytics, or background uploads.</p>
-        <div class="side-version" id="versionLabel">KOAF / loading</div>
+        <div class="side-version" id="versionLabel">SCOPE / loading</div>
       </div>
     </aside>
 
@@ -40,7 +40,7 @@
       <div class="page-content">
         <section class="heading">
           <div>
-            <div class="eyebrow">KALI OPSEC AUTOMATION FRAMEWORK <span class="eyebrow-line"></span> AUDIT REPORT</div>
+            <div class="eyebrow">SECURITY CONFIGURATION &amp; OPERATIONAL PRIVACY EVALUATION <span class="eyebrow-line"></span> AUDIT REPORT</div>
             <h1>Privacy posture <span class="heading-accent">overview.</span></h1>
             <p>Understand your system's exposed surfaces, review findings, and inspect recommended next steps.</p>
           </div>
@@ -49,9 +49,9 @@
         <section class="hero" aria-label="Audit overview">
           <div class="hero-glow"></div>
           <div class="hero-body">
-            <div class="hero-label"><span class="status-dot"></span> ASSESSMENT COMPLETE</div>
+            <div class="hero-label"><span class="status-dot"></span> ASSESSMENT RESULTS</div>
             <h2 id="heroTitle">Preparing your audit…</h2>
-            <p id="heroDescription">Loading findings from the local KOAF engine.</p>
+            <p id="heroDescription">Loading findings from the local SCOPE engine.</p>
             <div class="hero-foot">
               <span id="scopeLabel">LOCAL-FIRST CHECK</span>
               <span class="dot-sep">•</span>
@@ -61,7 +61,7 @@
             </div>
           </div>
           <div class="hero-graphic" aria-hidden="true">
-            <div class="radar ring-outer"><div class="radar ring-middle"><div class="radar ring-inner">◇</div></div></div>
+            <div class="radar ring-outer"><div class="radar ring-middle"><div class="radar ring-inner">◎</div></div></div>
           </div>
         </section>
 
@@ -85,6 +85,17 @@
               <button type="button" class="filter" data-filter="LOW">Low</button>
               <button type="button" class="filter" data-filter="INFO">Info</button>
             </div>
+            <div class="outcome-controls">
+              <label for="outcomeFilter">Outcome</label>
+              <select id="outcomeFilter">
+                <option value="ALL">All outcomes</option>
+                <option value="PASS">Pass</option>
+                <option value="REVIEW">Review</option>
+                <option value="FAIL">Fail</option>
+                <option value="UNKNOWN">Unknown</option>
+                <option value="INFO">Information</option>
+              </select>
+            </div>
             <div id="findingsList" class="findings-list" aria-live="polite">
               <p class="empty-state">Loading system findings…</p>
             </div>
@@ -94,7 +105,7 @@
             <section class="panel panel-compact">
               <div class="eyebrow">SEVERITY DISTRIBUTION</div>
               <h2>Risk signals</h2>
-              <p class="helper-text">Counts of individual findings, not an anonymity score.</p>
+              <p class="helper-text">Counts of reported findings, not an anonymity score.</p>
               <div class="coverage-block" aria-label="Assessment coverage">
                 <div class="eyebrow">ASSESSMENT COVERAGE</div>
                 <div class="coverage-number" id="coverageValue">–</div>
@@ -112,14 +123,14 @@
             <section class="privacy-card">
               <div class="privacy-icon" aria-hidden="true">✧</div>
               <strong>Privacy by design.</strong>
-              <p>Reports stay in memory. External lookups only run if you started KOAF with <code>--external</code>.</p>
+              <p>Reports stay in memory. External lookups only run if you started SCOPE with <code>--external</code>.</p>
               <div class="privacy-bottom"><span class="status-dot"></span><span id="externalBadge">External checks disabled</span></div>
             </section>
           </aside>
         </div>
 
         <footer class="footer">
-          <span>KOAF <span class="dot-sep">/</span> Kali OPSEC Automation Framework</span>
+          <span>SCOPE <span class="dot-sep">/</span> Security Configuration &amp; Operational Privacy Evaluation</span>
           <span>Findings are indicators, not proof of anonymity or a security certification.</span>
         </footer>
       </div>

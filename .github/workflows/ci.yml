@@ -52,8 +52,8 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
 
-          wheels = list(Path("dist").glob("koaf-*.whl"))
-          assert len(wheels) == 1, f"Expected one KOAF wheel, found {wheels!r}"
+          wheels = list(Path("dist").glob("scope_assessment-*.whl"))
+          assert len(wheels) == 1, f"Expected one SCOPE wheel, found {wheels!r}"
           with ZipFile(wheels[0]) as archive:
               contents = set(archive.namelist())
           required = {
@@ -87,7 +87,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install KOAF and browser testing tools
+      - name: Install SCOPE and browser testing tools
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e .
@@ -101,7 +101,35 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: koaf-dashboard-browser-screenshots
+          name: scope-dashboard-browser-screenshots
           path: artifacts/dashboard/
           if-no-files-found: warn
           retention-days: 7
+
+  windows-smoke:
+    name: Windows native assessment
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: "3.13"
+      - name: Install and test
+        run: |
+          python -m pip install -e ".[dev]"
+          python -m pytest
+      - name: Run local-only native audit
+        shell: pwsh
+        run: |
+          scope --version
+          scope --audit --json --redact > scope-smoke.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = Get-Content scope-smoke.json -Raw | ConvertFrom-Json
+          if ($report.tool -ne "SCOPE" -or $report.redacted -ne $true) { exit 1 }
+          if (-not ($report.findings | Where-Object control_id -eq "WIN-001")) { exit 1 }
+          if (-not ($report.findings | Where-Object control_id -eq "NET-001")) { exit 1 }
+          if ($report.assessment.total_controls -lt 15) { exit 1 }
+      - name: Verify installable wheel
+        run: |
+          python -m pip wheel --no-deps . --wheel-dir dist
+          python -c "from pathlib import Path; from zipfile import ZipFile; p=next(Path('dist').glob('scope_assessment-*.whl')); assert 'koaf/assets/index.html' in ZipFile(p).namelist()"

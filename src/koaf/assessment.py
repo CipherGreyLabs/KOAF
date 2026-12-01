@@ -4,15 +4,20 @@ from __future__ import annotations
 
 from collections import Counter
 
-from koaf.models import CheckOutcome, Finding
+from koaf.models import CheckOutcome, ExecutionState, Finding
 
 _OUTCOMES = tuple(CheckOutcome)
 
 
 def summarize_coverage(findings: list[Finding]) -> dict:
     """Describe coverage of reported checks, without an invented anonymity score."""
-    controls = [f for f in findings if f.category not in {"Summary", "Correlation"}]
+    controls = [
+        f for f in findings
+        if f.category not in {"Summary", "Correlation", "Engine"}
+        and f.execution != ExecutionState.NOT_APPLICABLE
+    ]
     counts = Counter(f.outcome for f in controls)
+    execution = Counter(f.execution for f in findings if f.control_id)
     category_totals: dict[str, Counter] = {}
     for finding in controls:
         category_totals.setdefault(finding.category, Counter())[finding.outcome] += 1
@@ -33,6 +38,7 @@ def summarize_coverage(findings: list[Finding]) -> dict:
         "total_controls": len(controls),
         "assessed_controls": assessed,
         "unknown_controls": unknown,
+        "execution": {state.value: execution[state] for state in ExecutionState},
         "outcomes": {outcome.value: counts[outcome] for outcome in _OUTCOMES},
         "categories": {
             category: {

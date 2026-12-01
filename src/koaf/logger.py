@@ -12,8 +12,10 @@ def setup_logger(
     logger = logging.getLogger("koaf")
     logger.setLevel(logging.DEBUG)
 
-    if logger.handlers:
-        return logger
+    logger.propagate = False
+    for handler in logger.handlers[:]:
+        logger.removeHandler(handler)
+        handler.close()
 
     if enable_file:
         _add_private_file_handler(logger)

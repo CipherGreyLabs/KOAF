@@ -17,6 +17,8 @@ def test_finding_to_dict_serializes_severity_value():
         "status": "Only link-local IPv6 present",
         "severity": "LOW",
         "outcome": "INFO",
+        "control_id": "",
+        "execution": "COMPLETED",
         "details": "Only link-local IPv6 addresses were detected.",
         "evidence": "fe80::1",
     }

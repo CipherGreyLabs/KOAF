@@ -1,5 +1,6 @@
 """Local DNS resolver checks."""
 
+import ipaddress
 from pathlib import Path
 
 from koaf.models import CheckOutcome, Finding, Severity
@@ -25,10 +26,12 @@ def check_dns() -> list[Finding]:
     resolvers = []
     for line in text.splitlines():
         line = line.strip()
-        if line.startswith("nameserver"):
-            parts = line.split()
-            if len(parts) >= 2:
-                resolvers.append(parts[1])
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == "nameserver":
+            try:
+                resolvers.append(str(ipaddress.ip_address(parts[1])))
+            except ValueError:
+                continue
 
     if not resolvers:
         return [
@@ -54,7 +57,7 @@ def check_dns() -> list[Finding]:
         )
     ]
 
-    if any(resolver.startswith("127.") for resolver in resolvers):
+    if any(ipaddress.ip_address(resolver).is_loopback for resolver in resolvers):
         resolved = run_cmd(["resolvectl", "status"], timeout=3)
         if resolved.returncode == 0 and resolved.stdout:
             details = (
@@ -70,7 +73,10 @@ def check_dns() -> list[Finding]:
             Finding(
                 category="DNS",
                 title="Local DNS stub resolver",
-                status="Detected" if resolved.returncode == 0 else "Detected, upstream unknown",
+                status=(
+                    "Detected" if resolved.returncode == 0 and resolved.stdout
+                    else "Detected, upstream unknown"
+                ),
                 severity=Severity.INFO,
                 outcome=(
                     CheckOutcome.INFO if resolved.returncode == 0 and resolved.stdout
@@ -78,7 +84,7 @@ def check_dns() -> list[Finding]:
                 ),
                 details=details,
                 evidence=evidence,
-                sensitive=bool(evidence),
+                sensitive_evidence=bool(evidence),
             )
         )
 

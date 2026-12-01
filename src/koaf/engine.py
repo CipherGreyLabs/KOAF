@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import platform
 from collections import Counter
 
+from koaf import windows
 from koaf.assessment import summarize_coverage
 from koaf.checks import check_dns, check_external, check_firefox, check_host, check_network
-from koaf.models import CheckOutcome, Finding, Severity
+from koaf.controls import normalize_group
+from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 
 
 class AuditEngine:
@@ -13,34 +16,40 @@ class AuditEngine:
         self.external_enabled = external_enabled
 
     def run(self) -> tuple[list[Finding], list[Finding]]:
-        self.logger.info("Starting KOAF audit")
+        self.logger.info("Starting SCOPE audit")
 
         findings: list[Finding] = []
 
+        system = platform.system()
+        native = system in {"Linux", "Windows"}
+        win = system == "Windows"
         checks = [
-            check_network,
-            check_dns,
-            lambda: check_external(enabled=self.external_enabled),
-            check_host,
-            check_firefox,
+            ("network", windows.check_network if win else check_network, native),
+            ("dns", windows.check_dns if win else check_dns, native),
+            ("external", lambda: check_external(enabled=self.external_enabled), True),
+            ("host", windows.check_host if win else check_host, native),
+            ("firefox", check_firefox, native),
+            ("windows", windows.check_endpoint, win),
         ]
 
-        for check in checks:
-            check_name = getattr(check, "__name__", "check_external")
+        for group, check, applicable in checks:
+            if not applicable:
+                findings.extend(normalize_group(group, [], applicable=False))
+                continue
             try:
-                findings.extend(check())
+                findings.extend(normalize_group(
+                    group, check(),
+                    skipped=group == "external" and not self.external_enabled,
+                ))
             except Exception as exc:
-                findings.append(
-                    Finding(
-                        category="Engine",
-                        title=f"{check_name} failed",
-                        status=str(exc),
-                        severity=Severity.INFO,
-                        outcome=CheckOutcome.UNKNOWN,
-                        details="The check failed. No conclusion is possible for this control.",
-                        sensitive=True,
-                    )
-                )
+                findings.extend(normalize_group(group, [], failed=True))
+                findings.append(Finding(
+                    category="Engine", title=f"{group} collector failed",
+                    status=str(exc), severity=Severity.INFO,
+                    outcome=CheckOutcome.UNKNOWN, execution=ExecutionState.ERROR,
+                    details="Collector failed; its planned controls remain unassessed.",
+                    sensitive=True,
+                ))
 
         correlation = self.correlate(findings)
         correlation.extend(self.score(findings, correlation))
@@ -49,15 +58,18 @@ class AuditEngine:
     def correlate(self, findings: list[Finding]) -> list[Finding]:
         alerts: list[Finding] = []
 
-        vpn = next((f for f in findings if f.title == "Local VPN interface inside Kali"), None)
-        ipv6 = next((f for f in findings if f.title == "IPv6 exposure"), None)
-        external = next((f for f in findings if f.title == "Public IPv4"), None)
-        public_ipv6 = next((f for f in findings if f.title == "Public IPv6"), None)
-        provider = next(
-            (f for f in findings if f.title == "External provider classification"),
-            None,
-        )
-        dns_stub = next((f for f in findings if f.title == "Local DNS stub resolver"), None)
+        def control(cid: str, legacy_title: str) -> Finding | None:
+            return next((
+                f for f in findings
+                if f.control_id == cid or (not f.control_id and f.title == legacy_title)
+            ), None)
+
+        vpn = control("NET-001", "Local VPN interface inside Kali")
+        ipv6 = control("NET-003", "IPv6 exposure")
+        external = control("EXT-001", "Public IPv4")
+        public_ipv6 = control("EXT-003", "Public IPv6")
+        provider = control("EXT-002", "External provider classification")
+        dns_stub = control("DNS-002", "Local DNS stub resolver")
 
         if vpn and vpn.status == "Not detected inside Kali":
             alerts.append(
@@ -67,7 +79,7 @@ class AuditEngine:
                     status="Review routing model",
                     severity=Severity.MEDIUM,
                     details=(
-                        "KOAF does not see a VPN interface inside Kali. This does not prove "
+                        "SCOPE does not see a VPN interface inside Kali. This does not prove "
                         "that your host VPN is inactive. Compare the external IP results "
                         "with your expected VPN or ISP exit."
                     ),
@@ -93,10 +105,10 @@ class AuditEngine:
                 )
             )
 
-        if public_ipv6 and public_ipv6.status not in {
-            "Not detected or unavailable",
-            "Unable to retrieve",
-        }:
+        if (
+            public_ipv6 and public_ipv6.outcome != CheckOutcome.UNKNOWN
+            and public_ipv6.status not in {"Not detected or unavailable", "Unable to retrieve"}
+        ):
             alerts.append(
                 Finding(
                     category="Correlation",
@@ -110,7 +122,7 @@ class AuditEngine:
                 )
             )
 
-        if dns_stub:
+        if dns_stub and dns_stub.execution == ExecutionState.COMPLETED:
             alerts.append(
                 Finding(
                     category="Correlation",
@@ -149,13 +161,14 @@ class AuditEngine:
                     severity=Severity.INFO,
                     details=(
                         "External IP lookup was disabled. This is privacy friendly, but "
-                        "KOAF cannot compare the visible internet-facing IP with the local "
+                        "SCOPE cannot compare the visible internet-facing IP with the local "
                         "routing model."
                     ),
                 )
             )
         elif (
             external
+            and external.outcome != CheckOutcome.UNKNOWN
             and external.status != "Unable to retrieve"
             and vpn
             and vpn.status == "Not detected inside Kali"
@@ -167,7 +180,7 @@ class AuditEngine:
                     status="Host routing may be involved",
                     severity=Severity.INFO,
                     details=(
-                        "KOAF can see a public IPv4 address but no VPN interface inside "
+                        "SCOPE can see a public IPv4 address but no VPN interface inside "
                         "Kali. If you use a VPN on the host, this is expected."
                     ),
                 )
@@ -179,7 +192,7 @@ class AuditEngine:
         """Summarize *primary* review items; correlation alerts cannot inflate risk."""
         # Keep the public method signature stable; alerts are explanatory, not primary checks.
         del alerts
-        controls = [f for f in findings if f.category not in {"Summary", "Correlation"}]
+        controls = [f for f in findings if f.category not in {"Summary", "Correlation", "Engine"}]
         needs_attention = [
             f for f in controls if f.outcome in {CheckOutcome.REVIEW, CheckOutcome.FAIL}
         ]
@@ -194,7 +207,7 @@ class AuditEngine:
             status = "Some findings require review"
             severity = Severity.MEDIUM
             outcome = CheckOutcome.REVIEW
-        elif counts[Severity.LOW] > 0:
+        elif counts[Severity.LOW] > 0 or counts[Severity.INFO] > 0:
             status = "Low-priority findings require review"
             severity = Severity.LOW
             outcome = CheckOutcome.REVIEW

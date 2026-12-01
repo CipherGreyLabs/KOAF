@@ -22,6 +22,13 @@ class CheckOutcome(str, Enum):
     INFO = "INFO"
 
 
+class ExecutionState(str, Enum):
+    COMPLETED = "COMPLETED"
+    SKIPPED = "SKIPPED"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    ERROR = "ERROR"
+
+
 @dataclass(frozen=True)
 class Finding:
     category: str
@@ -33,6 +40,8 @@ class Finding:
     sensitive: bool = False
     sensitive_evidence: bool = False
     outcome: CheckOutcome = CheckOutcome.INFO
+    control_id: str = ""
+    execution: ExecutionState = ExecutionState.COMPLETED
 
     def redacted(self) -> Finding:
         if not self.sensitive and not self.sensitive_evidence:
@@ -57,6 +66,8 @@ class Finding:
             "status": finding.status,
             "severity": finding.severity.value,
             "outcome": finding.outcome.value,
+            "control_id": finding.control_id,
+            "execution": finding.execution.value,
             "details": finding.details,
             "evidence": finding.evidence,
         }

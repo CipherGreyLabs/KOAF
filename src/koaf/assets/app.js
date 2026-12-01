@@ -4,6 +4,7 @@ const state = {
   report: null,
   category: "All",
   severity: "ALL",
+  outcome: "ALL",
   query: "",
   redacted: true
 };
@@ -48,7 +49,7 @@ function renderOverview() {
   setText("coverageValue", assessment.assessed_controls + " / " + assessment.total_controls);
   setText("coverageDescription", assessment.unknown_controls + " unknown or unassessed controls. This describes reported checks, not total system safety.");
 
-  setText("versionLabel", "KOAF / v" + report.version);
+  setText("versionLabel", "SCOPE / v" + report.version);
   setText("highCount", counts.HIGH);
   setText("mediumCount", counts.MEDIUM);
   setText("lowCount", counts.LOW);
@@ -93,7 +94,7 @@ function renderOverview() {
   }
 
   const categories = [...new Set(findings.map((f) => f.category))];
-  const ordered = ["Network", "DNS", "External", "Host", "Browser", "Engine"];
+  const ordered = ["Network", "DNS", "External", "Host", "Browser", "Endpoint", "Engine"];
   categories.sort((a, b) => {
     const ai = ordered.indexOf(a);
     const bi = ordered.indexOf(b);
@@ -148,7 +149,8 @@ function renderFindings() {
   const visible = all.filter((item) => (
     (state.category === "All" || item.category === state.category) &&
     (state.severity === "ALL" || item.severity === state.severity) &&
-    (!query || [item.title, item.category, item.status, item.details]
+    (state.outcome === "ALL" || item.outcome === state.outcome) &&
+    (!query || [item.control_id, item.title, item.category, item.status, item.details]
       .join(" ").toLowerCase().includes(query))
   )).sort((a, b) =>
     severityOrder.indexOf(a.severity) - severityOrder.indexOf(b.severity) ||
@@ -171,9 +173,10 @@ function renderFindings() {
     top.append(element("div", "finding-glyph", categoryIcons[item.category] || "•"));
 
     const main = element("div", "finding-main");
-    main.append(element("div", "finding-category", item.category.toUpperCase()));
+    main.append(element("div", "finding-category", [item.control_id, item.category.toUpperCase()].filter(Boolean).join(" / ")));
     main.append(element("div", "finding-title", item.title));
     main.append(element("div", "finding-status", item.status));
+    if (item.execution && item.execution !== "COMPLETED") main.append(element("div", "finding-category", item.execution.replaceAll("_", " ")));
     top.append(main);
     const tags = element("div", "tag-stack");
     const outcome = item.outcome || "INFO";
@@ -203,7 +206,7 @@ async function loadReport(redacted) {
   if (!response.ok) throw new Error("The local report could not be loaded (" + response.status + ").");
   const report = await response.json();
   if (!Array.isArray(report.findings) || !Array.isArray(report.correlation_alerts)) {
-    throw new Error("Unexpected KOAF report structure.");
+    throw new Error("Unexpected SCOPE report structure.");
   }
   state.report = report;
   state.redacted = report.redacted;
@@ -228,6 +231,11 @@ document.querySelectorAll(".filter").forEach((button) => {
   });
 });
 
+document.getElementById("outcomeFilter").addEventListener("change", (event) => {
+  state.outcome = event.target.value;
+  if (state.report) renderFindings();
+});
+
 document.getElementById("searchInput").addEventListener("input", (event) => {
   state.query = event.target.value;
   if (state.report) renderFindings();
@@ -236,11 +244,15 @@ document.getElementById("searchInput").addEventListener("input", (event) => {
 document.getElementById("revealButton").addEventListener("click", async () => {
   if (!state.report || state.report.redaction_locked) return;
   const reveal = state.report.redacted;
+  const button = document.getElementById("revealButton");
+  button.disabled = true;
   try {
     await loadReport(!reveal);
     showToast(reveal ? "Sensitive values are visible on this device." : "Sensitive values hidden.");
   } catch (error) {
     showToast(error.message);
+  } finally {
+    button.disabled = Boolean(state.report && state.report.redaction_locked);
   }
 });
 
@@ -249,7 +261,7 @@ document.getElementById("exportButton").addEventListener("click", () => {
   if (!state.report.redacted && !window.confirm(
     "This JSON contains sensitive identifiers. Export an unredacted copy?"
   )) return;
-  const filename = "koaf-report-" + (state.report.redacted ? "redacted" : "sensitive") + ".json";
+  const filename = "scope-report-" + (state.report.redacted ? "redacted" : "sensitive") + ".json";
   const blob = new Blob([JSON.stringify(state.report, null, 2)], {type: "application/json"});
   const address = URL.createObjectURL(blob);
   const link = document.createElement("a");
