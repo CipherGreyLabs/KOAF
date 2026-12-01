@@ -282,13 +282,20 @@ function renderSession() {
 function controlStates(items) {
   const values = new Map();
   for (const item of items) {
-    if (!item || typeof item.control_id !== "string" ||
-        !/^(NET|DNS|EXT|HST|BRW|LNX|WIN)-[0-9]{3}$/.test(item.control_id)) continue;
+    if (!item || typeof item.control_id !== "string") {
+      throw new Error("Invalid control record.");
+    }
+    if (!item.control_id) continue;
+    if (!/^(NET|DNS|EXT|HST|BRW|LNX|WIN)-[0-9]{3}$/.test(item.control_id)) {
+      throw new Error("Invalid control ID.");
+    }
     if (!["PASS", "REVIEW", "FAIL", "UNKNOWN", "INFO"].includes(item.outcome) ||
         !["HIGH", "MEDIUM", "LOW", "INFO"].includes(item.severity) ||
-        !["COMPLETED", "SKIPPED", "ERROR", "NOT_APPLICABLE"].includes(item.execution)) continue;
+        !["COMPLETED", "SKIPPED", "ERROR", "NOT_APPLICABLE"].includes(item.execution) ||
+        typeof item.selected !== "boolean") throw new Error("Invalid control state.");
     if (values.has(item.control_id)) throw new Error("Duplicate control ID.");
-    values.set(item.control_id, [item.outcome, item.severity, item.execution].join(" / "));
+    const outcome = item.selected && item.execution === "COMPLETED" ? item.outcome : "UNKNOWN";
+    values.set(item.control_id, [outcome, item.severity, item.execution].join(" / "));
   }
   return values;
 }
