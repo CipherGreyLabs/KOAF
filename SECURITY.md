@@ -14,8 +14,8 @@ Optional external HTTP requests run in disposable spawned processes. Each lookup
 
 The packaged report schema is `koaf/assets/report.schema.json`. It validates structure, not the truth of observations, completeness of redaction or accuracy of assessment results.
 
-The CI secret scan checks the tracked source snapshot using a checksum-pinned scanner with redaction enabled. It does not scan historical commits or prove that all personal information has been removed.
+CI scans the tracked source snapshot and the history reachable from fetched refs using a checksum-pinned scanner. Findings are redacted; detailed scanner output is kept out of public CI logs. This does not cover deleted refs, other repositories or every kind of personal information.
 
-After all tests and artifact checks succeed on main, CI generates build provenance for the distribution files. Publishing requires attestations that match the repository, CI workflow, main ref and exact source commit. This does not constitute Authenticode signing or a reproducible-build guarantee.
+After all tests and artifact checks succeed on main, CI generates build provenance for the distribution files. Publishing requires attestations that match the repository, CI workflow, main ref and exact source commit. The wheel is also rebuilt from its source archive in the same CI environment and compared byte for byte. This does not constitute Authenticode signing or a cross-environment reproducibility guarantee.
 
 Collector data rules: raw addresses, hostnames, file paths and provider metadata belong in sensitive status or evidence fields. Titles and details must be generic descriptions; the redactor does not inspect arbitrary prose for secrets. Do not collect credentials, browser history or stable machine identifiers.
