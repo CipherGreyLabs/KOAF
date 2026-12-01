@@ -9,7 +9,8 @@
 - Introduce shared versioned CLI and dashboard report with applicable-control coverage.
 - Improve Linux structured network observations, IPv6 classification, DNS validation, Firefox profile discovery and bounded preference reading.
 - Add dashboard outcome filter and control IDs, literal terminal rendering and local HTTP timeout.
-- Add platform regression tests and native Windows CI smoke job.
+- Add platform regression tests, clean-wheel installation, native Windows CI smoke and Firefox browser E2E.
+- Add browser print/PDF and safer bounded Linux opt-in log opening.
 
 ## v0.1.1 — historical, integrated 2026-11-19 (release pending)
 

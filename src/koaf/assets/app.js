@@ -274,6 +274,14 @@ document.getElementById("exportButton").addEventListener("click", () => {
   showToast("Report exported locally as " + filename);
 });
 
+document.getElementById("printButton").addEventListener("click", () => {
+  if (!state.report) return;
+  if (!state.report.redacted && !window.confirm(
+    "This report contains sensitive identifiers. Print an unredacted copy?"
+  )) return;
+  window.print();
+});
+
 loadReport(true).catch((error) => {
   setText("heroTitle", "Dashboard could not load");
   setText("heroDescription", error.message);

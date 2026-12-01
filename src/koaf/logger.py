@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -31,23 +32,54 @@ def setup_logger(
     return logger
 
 
+class _BoundedLogHandler(logging.StreamHandler):
+    def emit(self, record: logging.LogRecord) -> None:
+        if os.fstat(self.stream.fileno()).st_size < 500_000:
+            super().emit(record)
+
+    def close(self) -> None:
+        try:
+            self.stream.close()
+        finally:
+            super().close()
+
+
+def _open_private_posix_log(directory: Path):
+    # Descriptor-relative operations avoid check-then-open symlink races.
+    dir_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(dir_fd).st_uid != os.getuid():
+            raise RuntimeError("SCOPE requires a user-owned log directory")
+        os.fchmod(dir_fd, 0o700)
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+        fd = os.open("koaf.log", flags, 0o600, dir_fd=dir_fd)
+        try:
+            meta = os.fstat(fd)
+            if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid() or meta.st_nlink != 1:
+                raise RuntimeError("SCOPE requires a private regular log file")
+            os.fchmod(fd, 0o600)
+            return os.fdopen(fd, "a", encoding="utf-8")
+        except BaseException:
+            os.close(fd)
+            raise
+    finally:
+        os.close(dir_fd)
+
+
 def _add_private_file_handler(logger: logging.Logger) -> None:
     """File logging requires an explicit opt-in, preserving read-only audits."""
     log_directory = Path("logs")
     log_path = log_directory / "koaf.log"
     if log_directory.is_symlink() or log_path.is_symlink():
-        raise RuntimeError("KOAF refuses to write logs through symbolic links")
-
+        raise RuntimeError("SCOPE refuses to write logs through symbolic links")
     log_directory.mkdir(mode=0o700, exist_ok=True)
-    if os.name == "posix":
-        log_directory.chmod(0o700)
-
     formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
-
-    file_handler = RotatingFileHandler(log_path, maxBytes=500_000, backupCount=3)
     if os.name == "posix":
-        log_path.chmod(0o600)
+        file_handler = _BoundedLogHandler(_open_private_posix_log(log_directory))
+    else:
+        # Windows does not offer POSIX descriptor-relative no-follow semantics.
+        # This opt-in path inherits the user's existing directory ACL.
+        file_handler = RotatingFileHandler(log_path, maxBytes=500_000, backupCount=3)
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(formatter)
     logger.addHandler(file_handler)
-

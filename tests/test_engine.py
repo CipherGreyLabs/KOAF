@@ -105,6 +105,7 @@ def test_engine_check_failure_reports_unknown_not_a_confirmed_high_risk(monkeypa
     def fail():
         raise PermissionError("/home/tester/private-profile")
 
+    monkeypatch.setattr(engine_module.platform, "system", lambda: "Linux")
     monkeypatch.setattr(engine_module, "check_network", fail)
     monkeypatch.setattr(engine_module, "check_dns", lambda: [])
     monkeypatch.setattr(engine_module, "check_external", lambda enabled: [])

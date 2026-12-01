@@ -64,6 +64,15 @@ jobs:
           assert required <= contents, f"Dashboard resources missing: {required - contents}"
           PY
 
+      - name: Clean wheel installation and CLI smoke
+        if: matrix.python-version == '3.13'
+        run: |
+          python -m venv "$RUNNER_TEMP/scope-wheel"
+          "$RUNNER_TEMP/scope-wheel/bin/python" -m pip install dist/*.whl
+          "$RUNNER_TEMP/scope-wheel/bin/scope" --version
+          "$RUNNER_TEMP/scope-wheel/bin/scope" --audit --json --redact > "$RUNNER_TEMP/scope-report.json"
+          "$RUNNER_TEMP/scope-wheel/bin/python" -c "import json, os; from pathlib import Path; r=json.loads((Path(os.environ['RUNNER_TEMP'])/'scope-report.json').read_text()); assert r['tool']=='SCOPE' and r['redacted'] and r['schema_version']=='1.0'; assert r['assessment']['total_controls']>0"
+
       - name: Audit Python dependencies
         # Audit only this project's dependency graph. Auditing the complete
         # runner environment can report unrelated preinstalled packages.
@@ -74,8 +83,12 @@ jobs:
         run: python -m bandit -q -r src/koaf
 
   dashboard-browser:
-    name: Dashboard browser E2E (Chromium)
+    name: Dashboard browser E2E (${{ matrix.browser }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
     permissions:
       contents: read
     steps:
@@ -92,16 +105,18 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e .
           python -m pip install "playwright>=1.50,<2"
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps ${{ matrix.browser }}
 
       - name: Verify real browser interactions and screenshot layouts
+        env:
+          SCOPE_TEST_BROWSER: ${{ matrix.browser }}
         run: python tests/e2e_dashboard.py
 
       - name: Save desktop/mobile test screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: scope-dashboard-browser-screenshots
+          name: scope-dashboard-browser-${{ matrix.browser }}
           path: artifacts/dashboard/
           if-no-files-found: warn
           retention-days: 7
@@ -127,7 +142,8 @@ jobs:
           $report = Get-Content scope-smoke.json -Raw | ConvertFrom-Json
           if ($report.tool -ne "SCOPE" -or $report.redacted -ne $true) { exit 1 }
           if (-not ($report.findings | Where-Object control_id -eq "WIN-001")) { exit 1 }
-          if (-not ($report.findings | Where-Object control_id -eq "NET-001")) { exit 1 }
+          if (-not ($report.findings | Where-Object { $_.control_id -eq "NET-001" -and $_.outcome -ne "UNKNOWN" })) { exit 1 }
+          if (-not ($report.findings | Where-Object { $_.control_id -eq "DNS-001" -and $_.outcome -ne "UNKNOWN" })) { exit 1 }
           if ($report.assessment.total_controls -lt 15) { exit 1 }
       - name: Verify installable wheel
         run: |

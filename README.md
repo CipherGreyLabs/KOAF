@@ -47,7 +47,7 @@ Run without elevation. A missing command, unavailable feature or insufficient pe
 - Local-only audits by default; `--external` opts into third-party public IP and provider lookups (ipify and ipinfo).
 - No automatic remediation, identifier modification, telemetry or background upload.
 - The GUI uses a loopback-only browser session, bundled assets and redacted display by default. `--redact` locks the GUI report to redacted values.
-- The terminal and JSON require `--redact` when sharing output. Explicit `--log-file` enables local diagnostics.
+- The terminal and JSON require `--redact` when sharing output. Explicit `--log-file` enables local diagnostics. Linux logs use a bounded, no-follow file handle; Windows log privacy depends on local ACLs. The GUI's Print / PDF action prints the current view through the browser.
 - The report schema includes stable control IDs, severity, outcome and execution state. Coverage counts planned applicable controls, including unavailable results, and excludes correlation notes and platform-inapplicable controls.
 - Network observations do not establish actual application routing, DNS query paths or VPN effectiveness. Firefox preference observations do not establish effective runtime policy. Provider classification is heuristic.
 
@@ -59,7 +59,7 @@ python -m pytest
 ruff check .
 ```
 
-CI runs Python tests, lint, dependency auditing, static security checks, wheel inspection, Chromium interaction tests and a Windows native smoke job. See the [roadmap](docs/ROADMAP.md) for implemented scope and remaining release gates.
+CI runs Python tests, lint, dependency auditing, static security checks, wheel inspection, clean-wheel installation, Chromium and Firefox interaction tests and a Windows native smoke job. See the [roadmap](docs/ROADMAP.md) for implemented scope and remaining release gates.
 
 ## License
 
