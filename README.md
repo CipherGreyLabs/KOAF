@@ -9,8 +9,8 @@ SCOPE is a read-only security and privacy assessment tool for Windows and Linux.
 Requires Python 3.10 or later.
 
 ```bash
-git clone https://github.com/CipherGreyLabs/KOAF.git
-cd KOAF
+git clone https://github.com/CipherGreyLabs/SCOPE.git
+cd SCOPE
 python -m venv .venv
 ```
 
