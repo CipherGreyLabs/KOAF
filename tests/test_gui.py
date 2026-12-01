@@ -1,4 +1,4 @@
-"""Smoke and security tests for the private KOAF browser dashboard."""
+"""Smoke and security tests for the private SCOPE browser dashboard."""
 
 import http.client
 import json
