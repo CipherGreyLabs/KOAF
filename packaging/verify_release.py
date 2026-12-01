@@ -7,8 +7,8 @@ from pathlib import Path
 
 EXPECTED = {
     "python": {
-        "scope_assessment-0.2.0-py3-none-any.whl",
-        "scope_assessment-0.2.0.tar.gz",
+        "scope_assessment-0.2.1-py3-none-any.whl",
+        "scope_assessment-0.2.1.tar.gz",
         "runtime-dependencies.cdx.json",
     },
     "windows": {
