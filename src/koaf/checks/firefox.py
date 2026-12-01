@@ -73,7 +73,10 @@ def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
     if _local_path(ini) and ini.is_file():
         config.read_string(_read_prefs(ini))
         defaults = []
-        for section in config.sections():
+        sections = config.sections()
+        if len(sections) > 256:
+            raise ValueError("Firefox profile configuration exceeds audit limit")
+        for section in sections:
             if not section.startswith("Profile"):
                 continue
             if config.get(section, "Default", fallback="") != "1":
@@ -115,12 +118,19 @@ def check_firefox() -> list[Finding]:
         ]
 
     roots = [base, base / "Profiles"]
-    profiles = [
-        p for root in roots if _local_path(root) and root.is_dir()
-        for p in root.iterdir()
-        if _local_path(p) and p.is_dir() and _local_path(p / "prefs.js")
-        and (p / "prefs.js").is_file()
-    ]
+    profiles = []
+    visited = 0
+    for root in roots:
+        if not _local_path(root) or not root.is_dir():
+            continue
+        for candidate in root.iterdir():
+            visited += 1
+            if visited > 256:
+                raise ValueError("Firefox profile inventory exceeds audit limit")
+            if (_local_path(candidate) and candidate.is_dir()
+                    and _local_path(candidate / "prefs.js")
+                    and (candidate / "prefs.js").is_file()):
+                profiles.append(candidate)
     profile = _select_profile(base, profiles)
     if not profiles and profile is None:
         return [
