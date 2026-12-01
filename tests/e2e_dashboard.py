@@ -157,6 +157,16 @@ def main() -> None:
             assert json.loads(raw_report)["redacted"] is True
             desktop.locator("#baselineInput").set_input_files(str(exported))
             expect(desktop.locator("#baselineStatus")).to_contain_text("0 control-state changes")
+            mismatch = json.loads(raw_report)
+            mismatch["scope"]["external_enabled"] = not mismatch["scope"]["external_enabled"]
+            desktop.locator("#baselineInput").set_input_files({
+                "name": "mismatch.json", "mimeType": "application/json",
+                "buffer": json.dumps(mismatch).encode("utf-8"),
+            })
+            expect(desktop.locator("#baselineStatus")).to_have_text(
+                "Report platform or audit scope differs."
+            )
+            desktop.locator("#baselineInput").set_input_files(str(exported))
 
             desktop.locator("#revealButton").click()
             desktop.get_by_text("203.0.113.44", exact=True).wait_for()

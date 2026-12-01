@@ -48,8 +48,9 @@ function renderOverview() {
     unknown_controls: 0
   };
 
-  setText("coverageValue", assessment.assessed_controls + " / " + assessment.total_controls);
-  setText("coverageDescription", assessment.unknown_controls + " applicable controls unassessed. " + (assessment.execution?.NOT_APPLICABLE || 0) + " not applicable.");
+  const selection = assessment.selection;
+  setText("coverageValue", selection.observed_controls + " / " + selection.selected_controls);
+  setText("coverageDescription", selection.evaluated_controls + " evaluated; " + selection.informational_controls + " informational; " + selection.unknown_controls + " unknown; " + selection.not_selected_controls + " not selected; " + (assessment.execution?.NOT_APPLICABLE || 0) + " not applicable.");
 
   const coverageList = document.getElementById("categoryCoverage");
   coverageList.replaceChildren();
@@ -80,12 +81,12 @@ function renderOverview() {
   } else if (actionCounts.MEDIUM || actionCounts.LOW || actionCounts.INFO) {
     setText("heroTitle", "Some findings need review");
     setText("heroDescription", "Review the flagged settings against your intended privacy model.");
-  } else if (assessment.assessed_controls === 0) {
+  } else if (selection.observed_controls === 0) {
     setText("heroTitle", "No controls assessed");
     setText("heroDescription", "The available results are inconclusive. Check the execution status of each control.");
-  } else if (assessment.unknown_controls > 0) {
+  } else if (selection.unknown_controls > 0) {
     setText("heroTitle", "Audit complete, coverage partial");
-    setText("heroDescription", "No prioritized issues were found in assessed checks. Unknown or opted-out checks prevent a broader conclusion.");
+    setText("heroDescription", "No prioritized issues were found in the observed controls. Selected checks remain inconclusive.");
   } else {
     setText("heroTitle", "No prioritized findings reported");
     setText("heroDescription", "Completed checks did not report review-required items. This does not prove anonymity or safe routing.");
@@ -321,6 +322,10 @@ document.getElementById("baselineInput").addEventListener("change", async (event
     if (report.tool !== "SCOPE" || report.schema_version !== "1.0" ||
         report.redacted !== true || !Array.isArray(report.findings) ||
         report.findings.length > 500) throw new Error("Select a redacted SCOPE JSON report.");
+    if (!report.scope || report.scope.platform !== state.report.scope.platform ||
+        report.scope.external_enabled !== state.report.scope.external_enabled) {
+      throw new Error("Report platform or audit scope differs.");
+    }
     const values = controlStates(report.findings);
     if (!values.size) throw new Error("No recognized control states in the report.");
     state.baseline = values;
@@ -328,7 +333,8 @@ document.getElementById("baselineInput").addEventListener("change", async (event
   } catch (error) {
     state.baseline = null;
     renderBaseline();
-    setText("baselineStatus", "Could not import a valid redacted SCOPE report.");
+    setText("baselineStatus", error.message === "Report platform or audit scope differs."
+      ? error.message : "Could not import a valid redacted SCOPE report.");
   } finally {
     input.value = "";
   }

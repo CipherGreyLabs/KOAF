@@ -4,6 +4,12 @@
 
 ### Fixes
 
+- Use fixed Linux command paths and terminate process groups on command failure or timeout.
+- Reject linked or out-of-directory Firefox profile paths and non-local Windows policy paths.
+- Reject non-public IP responses; release raw findings before opening a locked dashboard.
+- Separate selected, observed and evaluated coverage and check baseline platform and scope.
+- Pin release build dependencies and verify exact artifact sets before publishing a draft.
+
 - Limit combined command output and enforce command deadlines.
 - Create Windows logs with a protected DACL and cap individual log files at 500,000 bytes.
 - Treat incomplete Windows security status as unknown.

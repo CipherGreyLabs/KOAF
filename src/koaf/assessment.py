@@ -27,7 +27,7 @@ def primary_controls(findings: list[Finding]) -> list[Finding]:
 
 
 def effective_outcome(finding: Finding) -> CheckOutcome:
-    if finding.execution != ExecutionState.COMPLETED:
+    if not finding.selected or finding.execution != ExecutionState.COMPLETED:
         return CheckOutcome.UNKNOWN
     return finding.outcome
 
@@ -42,6 +42,11 @@ def summarize_coverage(findings: list[Finding]) -> dict:
     for finding in controls:
         category_totals.setdefault(finding.category, Counter())[effective_outcome(finding)] += 1
 
+    selected = [finding for finding in controls if finding.selected]
+    selected_counts = Counter(effective_outcome(f) for f in selected)
+    observed = len(selected) - selected_counts[CheckOutcome.UNKNOWN]
+    evaluated = sum(selected_counts[o] for o in (CheckOutcome.PASS, CheckOutcome.REVIEW,
+                                                 CheckOutcome.FAIL))
     unknown = counts[CheckOutcome.UNKNOWN]
     assessed = len(controls) - unknown
     if not controls:
@@ -59,6 +64,18 @@ def summarize_coverage(findings: list[Finding]) -> dict:
         "assessed_controls": assessed,
         "unknown_controls": unknown,
         "execution": {state.value: execution[state] for state in ExecutionState},
+        "selection": {
+            "selected_controls": len(selected),
+            "not_selected_controls": len(controls) - len(selected),
+            "attempted_controls": sum(
+                f.execution in {ExecutionState.COMPLETED, ExecutionState.ERROR}
+                for f in selected
+            ),
+            "observed_controls": observed,
+            "evaluated_controls": evaluated,
+            "informational_controls": selected_counts[CheckOutcome.INFO],
+            "unknown_controls": selected_counts[CheckOutcome.UNKNOWN],
+        },
         "outcomes": {outcome.value: counts[outcome] for outcome in _OUTCOMES},
         "categories": {
             category: {

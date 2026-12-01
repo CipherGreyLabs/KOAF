@@ -25,6 +25,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
@@ -94,6 +96,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
@@ -126,6 +130,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
         with:
           python-version: "3.13"
@@ -179,15 +185,16 @@ jobs:
           python-version: "3.13"
       - name: Build distribution
         run: |
-          python -m pip install "build>=1.2,<2" "pip-audit>=2.10.1,<3"
-          python -m build --outdir release-python
-          python -m pip_audit . --format cyclonedx-json -o release-python/runtime-dependencies.cdx.json
+          python -m pip install -r packaging/build-requirements.txt "pip-audit==2.10.1"
+          python -m build --no-isolation --outdir release-python
+          python -m pip_audit -r packaging/runtime-requirements.txt --no-deps --format cyclonedx-json -o release-python/runtime-dependencies.cdx.json
           python packaging/checksums.py release-python
-          (cd release-python && sha256sum -c SHA256SUMS)
+          python packaging/verify_release.py release-python python
       - name: Install source distribution
         run: |
           python -m venv "$RUNNER_TEMP/scope-sdist"
-          "$RUNNER_TEMP/scope-sdist/bin/pip" install release-python/*.tar.gz
+          "$RUNNER_TEMP/scope-sdist/bin/pip" install -r packaging/build-requirements.txt -r packaging/runtime-requirements.txt
+          "$RUNNER_TEMP/scope-sdist/bin/pip" install --no-build-isolation --no-deps release-python/*.tar.gz
           "$RUNNER_TEMP/scope-sdist/bin/scope" --version
           "$RUNNER_TEMP/scope-sdist/bin/scope" --audit --json > "$RUNNER_TEMP/scope-test.json"
           "$RUNNER_TEMP/scope-sdist/bin/python" -c "import json,os; from pathlib import Path; r=json.loads((Path(os.environ['RUNNER_TEMP'])/'scope-test.json').read_text()); assert r['tool']=='SCOPE' and r['redacted']"
@@ -211,12 +218,16 @@ jobs:
           python-version: "3.13"
       - name: Build executable
         run: |
-          python -m pip install . "pyinstaller>=6.12,<7"
-          python -m PyInstaller --clean --noconfirm --onefile --name scope-windows-x64 --collect-data koaf --distpath release-windows packaging/entry.py
+          python -m venv .build-venv
+          .build-venv/Scripts/python.exe -m pip install -r packaging/windows-requirements.txt
+          .build-venv/Scripts/python.exe -m pip install --no-build-isolation --no-deps .
+          .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --name scope-windows-x64 --collect-data koaf --distpath release-windows packaging/entry.py
+          .build-venv/Scripts/python.exe -m pip list --format=json | Set-Content -Encoding utf8 release-windows/windows-build-inventory.json
       - name: Verify executable
         run: |
           python packaging/smoke_exe.py release-windows/scope-windows-x64.exe
           python packaging/checksums.py release-windows
+          python packaging/verify_release.py release-windows windows
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: scope-windows

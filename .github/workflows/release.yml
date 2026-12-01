@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.repository == 'CipherGreyLabs/KOAF' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1234240077' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -28,6 +28,10 @@ jobs:
       VERSION: ${{ inputs.version }}
       TARGET: ${{ github.sha }}
     steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Find tested main build
         run: |
           set -euo pipefail
@@ -36,12 +40,8 @@ jobs:
           test -n "$RUN_ID"
           gh run download "$RUN_ID" --name scope-python --dir release-python
           gh run download "$RUN_ID" --name scope-windows --dir release-windows
-          (cd release-python && sha256sum -c SHA256SUMS)
-          (cd release-windows && sha256sum -c SHA256SUMS)
-          test -f release-windows/scope-windows-x64.exe
-          test -f release-python/runtime-dependencies.cdx.json
-          test -f release-python/scope_assessment-0.2.0-py3-none-any.whl
-          test -f release-python/scope_assessment-0.2.0.tar.gz
+          python3 packaging/verify_release.py release-python python
+          python3 packaging/verify_release.py release-windows windows
       - name: Publish new release
         run: |
           set -euo pipefail
@@ -49,12 +49,18 @@ jobs:
             echo "Release already exists"
             exit 1
           fi
-          if gh api "repos/$GH_REPO/git/ref/tags/$VERSION" >/dev/null 2>&1; then
+          TAGS=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$VERSION" --jq 'length')
+          if [ "$TAGS" != 0 ]; then
             echo "Tag already exists; inspect before publishing"
             exit 1
           fi
           mv release-python/SHA256SUMS release-python/SHA256SUMS-python
           mv release-windows/SHA256SUMS release-windows/SHA256SUMS-windows
-          gh release create "$VERSION" --target "$TARGET" --title "SCOPE v0.2.0" --prerelease \
+          gh release create "$VERSION" --target "$TARGET" --title "SCOPE v0.2.0" --draft --prerelease \
             --notes "Initial cross-platform SCOPE preview. Includes Windows and Linux configuration checks, local dashboard, report comparison and default redaction. The Windows executable is unsigned." \
             release-python/* release-windows/*
+          # A failed upload leaves a draft for inspection, not a partial public release.
+          EXPECTED=$(printf '%s\n' SHA256SUMS-python SHA256SUMS-windows runtime-dependencies.cdx.json scope_assessment-0.2.0-py3-none-any.whl scope_assessment-0.2.0.tar.gz scope-windows-x64.exe windows-build-inventory.json | sort)
+          ACTUAL=$(gh release view "$VERSION" --json assets --jq '.assets[].name' | sort)
+          test "$ACTUAL" = "$EXPECTED"
+          gh release edit "$VERSION" --draft=false

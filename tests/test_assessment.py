@@ -137,3 +137,30 @@ def test_skipped_control_cannot_count_as_pass():
                       control_id="HST-001", outcome=CheckOutcome.PASS,
                       execution=ExecutionState.SKIPPED)
     assert summarize_coverage([finding])["unknown_controls"] == 1
+
+
+
+def test_selected_coverage_distinguishes_observation_from_evaluation():
+    from koaf.controls import normalize_group
+
+    external = normalize_group("external", [], skipped=True)
+    records = external + [
+        Finding("Host", "Hostname", "Observed", Severity.INFO, "Fixture",
+                control_id="HST-001"),
+        Finding("Endpoint", "UAC", "Enabled", Severity.INFO, "Fixture",
+                control_id="WIN-004", outcome=CheckOutcome.PASS),
+        Finding("DNS", "Resolvers", "Unavailable", Severity.INFO, "Fixture",
+                control_id="DNS-001", outcome=CheckOutcome.UNKNOWN,
+                execution=ExecutionState.ERROR),
+    ]
+    coverage = summarize_coverage(records)
+    assert coverage["selection"] == {
+        "selected_controls": 3,
+        "not_selected_controls": 3,
+        "attempted_controls": 3,
+        "observed_controls": 2,
+        "evaluated_controls": 1,
+        "informational_controls": 1,
+        "unknown_controls": 1,
+    }
+    assert coverage["total_controls"] == 6

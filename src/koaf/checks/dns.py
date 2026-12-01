@@ -1,6 +1,8 @@
 """Read local DNS configuration. No DNS queries are sent."""
 
 import ipaddress
+import os
+import stat
 from pathlib import Path
 
 from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
@@ -10,7 +12,11 @@ from koaf.shell import run_cmd
 def check_dns() -> list[Finding]:
     resolv = Path("/etc/resolv.conf")
     try:
-        with resolv.open(encoding="utf-8", errors="replace") as stream:
+        # resolv.conf is often a systemd-managed symlink. Follow only to a regular file.
+        fd = os.open(resolv, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(fd, encoding="utf-8", errors="replace") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("Resolver configuration is not a regular file")
             text = stream.read(262_145)
         if len(text) > 262_144:
             raise ValueError("Resolver file exceeds size limit")

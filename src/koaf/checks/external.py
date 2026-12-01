@@ -117,6 +117,15 @@ def _http_text(url: str, timeout: int = 5) -> str:
         return _read_limited(response).decode().strip()
 
 
+def _public_ip(value: str, version: int) -> bool:
+    address = ipaddress.ip_address(value)
+    return (
+        address.version == version and address.is_global
+        and not address.is_multicast and not address.is_reserved
+        and getattr(address, "scope_id", None) is None
+    )
+
+
 def check_external(enabled: bool = False) -> list[Finding]:
     """Inspect public visibility only when external checks are explicitly enabled."""
     if not enabled:
@@ -127,6 +136,7 @@ def check_external(enabled: bool = False) -> list[Finding]:
                 control_id="EXT-001",
                 status="Skipped by user",
                 execution=ExecutionState.SKIPPED,
+                selected=False,
                 severity=Severity.INFO,
                 outcome=CheckOutcome.UNKNOWN,
                 details=(
@@ -140,7 +150,7 @@ def check_external(enabled: bool = False) -> list[Finding]:
 
     try:
         ip = _http_text("https://api.ipify.org", timeout=5)
-        if ipaddress.ip_address(ip).version != 4:
+        if not _public_ip(ip, 4):
             raise ValueError("External IPv4 lookup returned an invalid IPv4 address")
         findings.append(
             Finding(
@@ -222,7 +232,7 @@ def check_external(enabled: bool = False) -> list[Finding]:
 
     try:
         ipv6 = _http_text("https://api6.ipify.org", timeout=5)
-        if ipaddress.ip_address(ipv6).version != 6:
+        if not _public_ip(ipv6, 6):
             raise ValueError("External IPv6 lookup returned a non-IPv6 address")
         findings.append(
             Finding(

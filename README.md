@@ -25,7 +25,7 @@ scope --audit --json
 
 The previous `koaf` command still works. The local package is named `scope-assessment`; it is not published on PyPI.
 
-CI also builds a Windows standalone executable and Python wheel/source archive as downloadable candidate artifacts. These are not signed installers or published releases.
+CI also builds a Windows standalone executable and Python wheel/source archive as downloadable candidate artifacts. Release builds use pinned runtime and build dependencies, with checksums and a Windows build environment inventory. These are not signed installers or published releases.
 
 ## Supported checks
 
@@ -52,9 +52,9 @@ Run SCOPE as an ordinary user. Some Windows cmdlets require additional permissio
 - The dashboard runs on loopback with bundled assets. Its private session URL is not intended for sharing.
 - External requests to ipify and ipinfo require `--external`. These services receive the IP address visible to them; the system's proxy settings may affect the observation.
 - No reports or logs are written automatically. `--log-file` enables local diagnostics; Windows creates a new log with an explicit user and SYSTEM access list. Linux uses a no-follow file handle.
-- Control IDs, outcomes and execution states are included in JSON. Coverage excludes controls that do not apply. Correlation notes are not counted as separate risks.
+- Control IDs, outcomes and execution states are included in JSON. Coverage separates selected, attempted, observed and evaluated controls from opt-outs. The legacy applicable-control totals are retained. Correlation notes are not counted as separate risks.
 - Run another audit from the dashboard. Progress is measured by completed check groups. The last report remains visible during the audit. The last ten summaries and the most recent control-state comparison stay in memory; no report is saved automatically.
-- Save a redacted JSON report and select it as a baseline in a later dashboard session. Only recognized control states are retained in the page.
+- Save a redacted JSON report and select it as a baseline in a later dashboard session. Only recognized control states are retained in the page. Reports must have matching platform and external-check scope.
 - The browser can filter findings by outcome and execution state, show coverage by category, export JSON or print the current view to PDF.
 
 Endpoint checks compare selected settings with reference values. A pass applies only to that setting, not the entire system. SCOPE does not modify system settings or establish that a VPN, DNS configuration or browser policy provides anonymity. Firefox checks report stored preferences, not live policy. Provider classification is heuristic.

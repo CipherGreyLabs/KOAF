@@ -5,7 +5,7 @@ import os
 import platform
 from pathlib import Path
 
-from koaf.checks.firefox import _read_prefs
+from koaf.checks.firefox import _local_path, _read_prefs
 from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 
 _SOURCES = (
@@ -46,6 +46,8 @@ def _linux_values(paths: tuple[str, ...], names: tuple[str, ...]) -> set[str]:
     count = 0
     for raw in paths:
         path = Path(raw)
+        if not _local_path(path):
+            continue
         if path.is_dir():
             candidates = path.glob("*.json")
         elif path.is_file():
