@@ -5,7 +5,14 @@ from collections import Counter
 
 from koaf import windows
 from koaf.assessment import effective_outcome, primary_controls, summarize_coverage
-from koaf.checks import check_dns, check_external, check_firefox, check_host, check_network
+from koaf.checks import (
+    check_dns,
+    check_external,
+    check_firefox,
+    check_host,
+    check_network,
+    linux_security,
+)
 from koaf.controls import normalize_group
 from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 
@@ -30,6 +37,8 @@ class AuditEngine:
             ("host", windows.check_host if win else check_host, native),
             ("firefox", check_firefox, native),
             ("windows", windows.check_endpoint, win),
+            ("windows_security", windows.check_platform_security, win),
+            ("linux_security", linux_security.check_endpoint, system == "Linux"),
         ]
 
         for group, check, applicable in checks:

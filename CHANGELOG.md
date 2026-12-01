@@ -17,6 +17,9 @@
 
 ### Features
 
+- Add five Linux kernel configuration checks and three Windows platform security checks.
+- Show coverage by category and filter dashboard findings by execution state.
+
 - Rebrand KOAF as SCOPE, Security Configuration & Operational Privacy Evaluation.
 - Add `scope` CLI and retain `koaf` alias and internal module.
 - Add Windows read-only network, DNS, host and endpoint-security collectors.

@@ -42,6 +42,18 @@ CATALOG = {
         Control("BRW-008", "Browser", "Firefox WebGL exposure"),
         Control("BRW-009", "Browser", "Firefox media device enumeration"),
     ),
+    "linux_security": (
+        Control("LNX-001", "Endpoint", "Address space randomization"),
+        Control("LNX-002", "Endpoint", "Kernel log access"),
+        Control("LNX-003", "Endpoint", "Kernel pointer disclosure"),
+        Control("LNX-004", "Endpoint", "Protected symbolic links"),
+        Control("LNX-005", "Endpoint", "Protected hard links"),
+    ),
+    "windows_security": (
+        Control("WIN-004", "Endpoint", "User Account Control"),
+        Control("WIN-005", "Endpoint", "SMBv1 server configuration"),
+        Control("WIN-006", "Endpoint", "Secure Boot"),
+    ),
     "windows": (
         Control("WIN-001", "Endpoint", "Windows firewall profiles"),
         Control("WIN-002", "Endpoint", "Microsoft Defender status"),

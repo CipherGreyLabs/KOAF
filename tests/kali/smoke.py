@@ -18,5 +18,8 @@ assert controls["NET-001"]["outcome"] != "UNKNOWN"
 assert all(controls[cid]["execution"] == "SKIPPED"
            for cid in ("EXT-001", "EXT-002", "EXT-003"))
 assert controls["WIN-001"]["execution"] == "NOT_APPLICABLE"
+assert controls["WIN-006"]["execution"] == "NOT_APPLICABLE"
+assert controls["LNX-001"]["outcome"] in {"PASS", "REVIEW"}
+assert controls["LNX-001"]["execution"] == "COMPLETED"
 assert not Path("logs").exists()
 print("Kali non-root offline audit passed")

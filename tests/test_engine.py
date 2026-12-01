@@ -55,6 +55,7 @@ def test_engine_failure_details_are_redacted(monkeypatch):
     monkeypatch.setattr(engine_module, "check_external", lambda enabled: [])
     monkeypatch.setattr(engine_module, "check_host", lambda: [])
     monkeypatch.setattr(engine_module, "check_firefox", lambda: [])
+    monkeypatch.setattr(engine_module.linux_security, "check_endpoint", lambda: [])
 
     findings, _alerts = AuditEngine(DummyLogger(), external_enabled=False).run()
     failure = next(finding for finding in findings if finding.category == "Engine")
@@ -111,6 +112,7 @@ def test_engine_check_failure_reports_unknown_not_a_confirmed_high_risk(monkeypa
     monkeypatch.setattr(engine_module, "check_external", lambda enabled: [])
     monkeypatch.setattr(engine_module, "check_host", lambda: [])
     monkeypatch.setattr(engine_module, "check_firefox", lambda: [])
+    monkeypatch.setattr(engine_module.linux_security, "check_endpoint", lambda: [])
 
     findings, alerts = AuditEngine(DummyLogger()).run()
     failure = next(item for item in findings if item.category == "Engine")
