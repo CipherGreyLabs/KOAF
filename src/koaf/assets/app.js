@@ -84,6 +84,9 @@ function renderOverview() {
   } else if (selection.observed_controls === 0) {
     setText("heroTitle", "No controls assessed");
     setText("heroDescription", "The available results are inconclusive. Check the execution status of each control.");
+  } else if (selection.evaluated_controls === 0) {
+    setText("heroTitle", "No controls evaluated");
+    setText("heroDescription", "Only informational observations were reported. No security conclusion can be drawn.");
   } else if (selection.unknown_controls > 0) {
     setText("heroTitle", "Audit complete, coverage partial");
     setText("heroDescription", "No prioritized issues were found in the observed controls. Selected checks remain inconclusive.");
