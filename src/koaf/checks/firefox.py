@@ -51,20 +51,46 @@ def _local_path(path: Path) -> bool:
     return True
 
 
+def _open_posix_file(path: Path) -> int:
+    """Walk every directory using handles; never follow linked components."""
+    path = path.absolute()
+    if not path.anchor or ".." in path.parts or len(path.parts) < 2:
+        raise ValueError("Unsupported profile path")
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    directory = os.open(path.anchor, directory_flags)
+    try:
+        for part in path.parts[1:-1]:
+            child = os.open(part, directory_flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        return os.open(
+            path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory,
+        )
+    finally:
+        os.close(directory)
+
+
 def _read_prefs(path: Path) -> str:
     if not _local_path(path):
         raise FileNotFoundError("Preference file unavailable")
-    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
-    if path.is_symlink():
-        raise ValueError("Symbolic link in preference file")
-    fd = os.open(path, flags)
-    with os.fdopen(fd, encoding="utf-8", errors="replace") as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+    if os.name == "posix":
+        fd = _open_posix_file(path)
+    elif os.name == "nt":
+        from koaf.winfiles import open_local_file
+
+        fd = open_local_file(path)
+    else:
+        raise ValueError("Safe file inspection is not supported on this platform")
+    with os.fdopen(fd, "rb") as stream:
+        metadata = os.fstat(stream.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
             raise ValueError("Not a regular preference file")
-        text = stream.read(4_000_001)
-    if len(text) > 4_000_000:
+        if getattr(metadata, "st_file_attributes", 0) & 0x400:
+            raise ValueError("Reparse point in preference file")
+        payload = stream.read(4_000_001)
+    if len(payload) > 4_000_000:
         raise ValueError("Firefox preference file exceeds audit size limit")
-    return text
+    return payload.decode("utf-8", errors="replace")
 
 
 def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
@@ -73,7 +99,10 @@ def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
     if _local_path(ini) and ini.is_file():
         config.read_string(_read_prefs(ini))
         defaults = []
-        for section in config.sections():
+        sections = config.sections()
+        if len(sections) > 256:
+            raise ValueError("Firefox profile configuration exceeds audit limit")
+        for section in sections:
             if not section.startswith("Profile"):
                 continue
             if config.get(section, "Default", fallback="") != "1":
@@ -115,12 +144,19 @@ def check_firefox() -> list[Finding]:
         ]
 
     roots = [base, base / "Profiles"]
-    profiles = [
-        p for root in roots if _local_path(root) and root.is_dir()
-        for p in root.iterdir()
-        if _local_path(p) and p.is_dir() and _local_path(p / "prefs.js")
-        and (p / "prefs.js").is_file()
-    ]
+    profiles = []
+    visited = 0
+    for root in roots:
+        if not _local_path(root) or not root.is_dir():
+            continue
+        for candidate in root.iterdir():
+            visited += 1
+            if visited > 256:
+                raise ValueError("Firefox profile inventory exceeds audit limit")
+            if (_local_path(candidate) and candidate.is_dir()
+                    and _local_path(candidate / "prefs.js")
+                    and (candidate / "prefs.js").is_file()):
+                profiles.append(candidate)
     profile = _select_profile(base, profiles)
     if not profiles and profile is None:
         return [

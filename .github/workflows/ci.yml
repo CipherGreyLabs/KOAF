@@ -45,7 +45,7 @@ jobs:
         run: ruff check .
 
       - name: Run tests with branch coverage
-        run: python -m pytest --cov=koaf --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml
+        run: python -m pytest --cov=koaf --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=65
 
       - name: Save coverage report
         if: always()
@@ -194,6 +194,10 @@ jobs:
   package-python:
     name: Python distribution
     runs-on: ubuntu-latest
+    needs: dependency-audit
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -203,24 +207,30 @@ jobs:
           python-version: "3.13"
       - name: Build distribution
         run: |
-          python -m pip install -r packaging/build-requirements.txt "pip-audit==2.10.1"
+          python -m venv .build-venv
+          .build-venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/build-requirements.lock
+          .build-venv/bin/python -m pip check
           export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
           export PYTHONHASHSEED=0 TZ=UTC
-          python -m build --no-isolation --outdir release-python
+          .build-venv/bin/python -m build --no-isolation --outdir release-python
           # Rebuild the release wheel from the same sdist in a fresh directory.
           REBUILD=$(mktemp -d)
           trap 'rm -rf -- "$REBUILD"' EXIT
           tar -xzf release-python/scope_assessment-0.2.0.tar.gz -C "$REBUILD"
-          python -m build --wheel --no-isolation --outdir "$REBUILD/wheel" "$REBUILD/scope_assessment-0.2.0"
+          .build-venv/bin/python -m build --wheel --no-isolation --outdir "$REBUILD/wheel" "$REBUILD/scope_assessment-0.2.0"
           cmp release-python/scope_assessment-0.2.0-py3-none-any.whl "$REBUILD/wheel/scope_assessment-0.2.0-py3-none-any.whl"
           echo "Release wheel matches a clean rebuild from the source distribution."
-          python -m pip_audit -r packaging/runtime-requirements.txt --no-deps --format cyclonedx-json -o release-python/runtime-dependencies.cdx.json
+      - name: Fetch dependency audit SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name scope-dependency-sbom --dir release-python
           python packaging/checksums.py release-python
           python packaging/verify_release.py release-python python
       - name: Install source distribution
         run: |
           python -m venv "$RUNNER_TEMP/scope-sdist"
-          "$RUNNER_TEMP/scope-sdist/bin/pip" install -r packaging/build-requirements.txt -r packaging/runtime-requirements.txt
+          "$RUNNER_TEMP/scope-sdist/bin/python" -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/build-requirements.lock -r packaging/runtime-requirements.lock
           "$RUNNER_TEMP/scope-sdist/bin/pip" install --no-build-isolation --no-deps release-python/*.tar.gz
           "$RUNNER_TEMP/scope-sdist/bin/scope" --version
           "$RUNNER_TEMP/scope-sdist/bin/scope" --audit --json > "$RUNNER_TEMP/scope-test.json"
@@ -234,6 +244,7 @@ jobs:
 
   package-windows:
     name: Windows standalone executable
+    needs: dependency-audit
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -244,14 +255,21 @@ jobs:
         with:
           python-version: "3.13"
       - name: Build executable
+        shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           python -m venv .build-venv
-          .build-venv/Scripts/python.exe -m pip install -r packaging/windows-requirements.txt
+          .build-venv/Scripts/python.exe -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/windows-requirements.lock
+          .build-venv/Scripts/python.exe -m pip check
           .build-venv/Scripts/python.exe -m pip install --no-build-isolation --no-deps .
           .build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --onefile --name scope-windows-x64 --collect-data koaf --distpath release-windows packaging/entry.py
           .build-venv/Scripts/python.exe -m pip list --format=json | Set-Content -Encoding utf8 release-windows/windows-build-inventory.json
       - name: Verify executable
+        shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           python packaging/smoke_exe.py release-windows/scope-windows-x64.exe
           python packaging/checksums.py release-windows
           python packaging/verify_release.py release-windows windows
@@ -287,10 +305,54 @@ jobs:
           "$WORK/gitleaks" git --log-opts="--all" --redact=100 --no-banner --timeout 120 . > "$WORK/history-scan.log" 2>&1 || { echo "Git history scan failed; review locally."; exit 1; }
           echo "Tracked source and checked-out Git history scans passed."
 
+  required:
+    name: SCOPE required checks
+    if: always()
+    needs: [test, dashboard-browser, windows-smoke, kali-smoke, package-python, package-windows, secrets, dependency-audit]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - name: Require every test and build job to succeed
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ["RESULTS"])
+          failed = [name for name, result in results.items() if result["result"] != "success"]
+          if failed:
+              raise SystemExit("Required jobs did not succeed: " + ", ".join(failed))
+          print("All required jobs passed.")
+          PY
+
+  dependency-audit:
+    name: Audit locked build and runtime dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: "3.13"
+      - name: Verify lock coverage and audit pinned dependencies
+        run: |
+          python packaging/verify_locks.py
+          python -m pip install "pip-audit==2.10.1"
+          mkdir -p artifacts/sbom
+          python -m pip_audit -r packaging/runtime-requirements.txt --no-deps --format cyclonedx-json -o artifacts/sbom/runtime-dependencies.cdx.json
+          python -m pip_audit -r packaging/windows-requirements.txt --no-deps --progress-spinner off
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scope-dependency-sbom
+          path: artifacts/sbom/runtime-dependencies.cdx.json
+          if-no-files-found: error
+          retention-days: 7
+
   provenance:
     name: Attest tested release artifacts
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1234240077'
-    needs: [test, dashboard-browser, windows-smoke, kali-smoke, package-python, package-windows, secrets]
+    needs: [required]
     runs-on: ubuntu-latest
     permissions:
       contents: read

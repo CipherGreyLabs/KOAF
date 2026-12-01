@@ -12,18 +12,54 @@ from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
 from koaf.shell import run_cmd
 
 
+def _system_directories() -> tuple[Path, Path]:
+    """Get system paths from Windows, not the caller's environment."""
+    if os.name != "nt":
+        # Only used by offline unit tests on other platforms.
+        return Path("C:/Windows"), Path("C:/Windows/System32")
+    import ctypes
+    from ctypes import wintypes
+
+    api = ctypes.WinDLL("kernel32", use_last_error=True)
+    paths = []
+    for name in ("GetSystemWindowsDirectoryW", "GetSystemDirectoryW"):
+        function = getattr(api, name)
+        function.argtypes = [wintypes.LPWSTR, wintypes.UINT]
+        function.restype = wintypes.UINT
+        buffer = ctypes.create_unicode_buffer(32768)
+        size = function(buffer, len(buffer))
+        if not 0 < size < len(buffer):
+            raise OSError("Windows system directory unavailable")
+        path = Path(buffer.value)
+        if not path.is_absolute():
+            raise OSError("Invalid Windows system directory")
+        paths.append(path)
+    return paths[0], paths[1]
+
+
 def _query(expression: str) -> list[dict] | None:
     # Expressions are fixed source literals; no user-controlled interpolation.
-    exe = Path(os.environ.get("SystemRoot", r"C:\Windows"))
-    exe = exe / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    try:
+        root, system = _system_directories()
+    except OSError:
+        return None
+    powershell = system / "WindowsPowerShell/v1.0"
+    exe = powershell / "powershell.exe"
+    env = {
+        "SystemRoot": str(root),
+        "WINDIR": str(root),
+        "PATH": os.pathsep.join(map(str, (system, root, powershell))),
+        "PSModulePath": str(powershell / "Modules"),
+    }
     script = (
         "$ErrorActionPreference='Stop'; "
+        '$env:PSModulePath="$PSHOME\\Modules"; '
         "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new(); "
         f"ConvertTo-Json -InputObject @({expression}) -Depth 5 -Compress"
     )
     result = run_cmd(
         [str(exe), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
-        timeout=15,
+        timeout=15, env=env, cwd=str(system),
     )
     if result.returncode or len(result.stdout) > 2_000_000:
         return None
@@ -69,10 +105,14 @@ def check_network() -> list[Finding]:
     if addresses is not None:
         for row in addresses:
             try:
-                address = ipaddress.IPv6Address(str(row.get("IPAddress", "")))
+                raw = row.get("IPAddress")
+                if not isinstance(raw, str):
+                    raise ValueError("Invalid address type")
+                address = ipaddress.IPv6Address(raw)
                 global_count += int(address.is_global and not address.is_multicast)
             except ValueError:
-                continue
+                addresses = None
+                break
     return [
         _observed(
             "NET-001", "Network", "Network adapter inventory", adapters,
@@ -85,8 +125,9 @@ def check_network() -> list[Finding]:
         ),
         _observed(
             "NET-003", "Network", "IPv6 address inventory", addresses,
-            f"Globally scoped address candidates: {global_count}. "
-            "Address presence does not establish external reachability.",
+            ("IPv6 inventory unavailable or malformed. " if addresses is None else
+             f"Globally scoped address candidates: {global_count}. ")
+            + "Address presence does not establish external reachability.",
             review=global_count > 0, empty_ok=True,
         ),
     ]

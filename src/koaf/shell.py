@@ -22,6 +22,7 @@ class CmdResult:
 
 def run_cmd(
     argv: list[str], timeout: float = 3, *, max_output: int = _MAX_OUTPUT,
+    env: dict[str, str] | None = None, cwd: str | None = None,
 ) -> CmdResult:
     """Capture both streams within one byte budget and deadline."""
     if not argv:
@@ -30,7 +31,6 @@ def run_cmd(
         raise ValueError("Command limits must be positive")
 
     deadline = time.monotonic() + timeout
-    env = None
     if os.name == "posix" and argv[0] in _SYSTEM_COMMANDS:
         executable = shutil.which(argv[0], path=_SYSTEM_PATH)
         if executable is None:
@@ -50,7 +50,7 @@ def run_cmd(
     try:
         process = subprocess.Popen(  # nosec B603
             argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, bufsize=0, env=env,
+            stderr=subprocess.PIPE, bufsize=0, env=env, cwd=cwd,
             start_new_session=os.name == "posix", creationflags=creationflags,
         )
     except FileNotFoundError:
