@@ -25,6 +25,8 @@ the supplied wordmark paths for the product name in graphics.
   lockup at 180 px wide or larger. Keep the cyan sweep inside the shield.
 - Use the README banner at its native ratio. Keep dashboard screenshots
   separately captioned as captures of the application.
+- Use the mobile README artwork below 600 px. Its larger relative type keeps the
+  full product name and tagline legible when GitHub renders the page on phones.
 - Use the dedicated 1280 × 640 image for GitHub link previews. The LinkedIn
   exports have their own layouts. The profile graphic reserves the left
   quarter for the profile photo and keeps the lockup away from the right edge.
