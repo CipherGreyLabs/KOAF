@@ -1,3 +1,4 @@
+import os
 import sys
 import time
 
@@ -49,3 +50,44 @@ def test_nonzero_exit_keeps_bounded_output():
 def test_invalid_limits():
     with pytest.raises(ValueError):
         run_cmd([sys.executable], max_output=0)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Job Object integration")
+def test_windows_job_stops_descendants_after_parent_exit(tmp_path):
+    marker = tmp_path / "child-finished"
+    child = (
+        "import time; from pathlib import Path; time.sleep(2); "
+        f"Path({str(marker)!r}).touch()"
+    )
+    parent = (
+        "import subprocess, sys; "
+        f"subprocess.Popen([sys.executable, '-c', {child!r}], "
+        "stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); "
+        "print('child started')"
+    )
+    result = run_cmd([sys.executable, "-c", parent], timeout=10)
+    assert result.returncode == 0
+    assert result.stdout == "child started"
+    time.sleep(3)
+    assert not marker.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Job Object integration")
+def test_windows_timeout_stops_descendants(tmp_path):
+    started = tmp_path / "child-started"
+    finished = tmp_path / "child-finished"
+    child = (
+        "import time; from pathlib import Path; "
+        f"Path({str(started)!r}).touch(); time.sleep(6); "
+        f"Path({str(finished)!r}).touch()"
+    )
+    parent = (
+        "import subprocess, sys, time; "
+        f"subprocess.Popen([sys.executable, '-c', {child!r}]); "
+        "time.sleep(20)"
+    )
+    result = run_cmd([sys.executable, "-c", parent], timeout=4)
+    assert result.returncode == 124
+    assert started.exists()
+    time.sleep(6)
+    assert not finished.exists()

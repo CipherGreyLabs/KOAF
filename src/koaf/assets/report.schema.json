@@ -1,0 +1,487 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SCOPE audit report 1.0",
+  "description": "Shared CLI and local dashboard report shape. Optional dashboard metadata is described below. Structural validation does not establish semantic accuracy.",
+  "type": "object",
+  "properties": {
+    "tool": {
+      "const": "SCOPE"
+    },
+    "schema_version": {
+      "const": "1.0"
+    },
+    "version": {
+      "type": "string"
+    },
+    "mode": {
+      "const": "audit"
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "type": "string"
+        },
+        "external_enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "platform",
+        "external_enabled"
+      ],
+      "additionalProperties": false
+    },
+    "redacted": {
+      "type": "boolean"
+    },
+    "assessment": {
+      "$ref": "#/$defs/assessment"
+    },
+    "risk_counts": {
+      "$ref": "#/$defs/riskCounts"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "correlation_alerts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "idle",
+            "running",
+            "error"
+          ]
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "can_run": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "state",
+        "completed",
+        "total",
+        "revision",
+        "can_run"
+      ],
+      "additionalProperties": false
+    },
+    "comparison": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "control_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}-[0-9]{3}$"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/state"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/state"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "control_id",
+          "before",
+          "after"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "history": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "assessed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "risk_counts": {
+            "$ref": "#/$defs/riskCounts"
+          },
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "revision",
+          "assessed",
+          "total",
+          "risk_counts",
+          "changed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "redaction_locked": {
+      "type": "boolean"
+    },
+    "external_enabled": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "tool",
+    "schema_version",
+    "version",
+    "mode",
+    "scope",
+    "redacted",
+    "assessment",
+    "risk_counts",
+    "findings",
+    "correlation_alerts"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "INFO",
+            "LOW",
+            "MEDIUM",
+            "HIGH"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "PASS",
+            "REVIEW",
+            "FAIL",
+            "UNKNOWN",
+            "INFO"
+          ]
+        },
+        "control_id": {
+          "type": "string",
+          "pattern": "^(?:[A-Z]{3}-[0-9]{3})?$"
+        },
+        "execution": {
+          "enum": [
+            "COMPLETED",
+            "SKIPPED",
+            "NOT_APPLICABLE",
+            "ERROR"
+          ]
+        },
+        "selected": {
+          "type": "boolean"
+        },
+        "details": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "category",
+        "title",
+        "status",
+        "severity",
+        "outcome",
+        "control_id",
+        "execution",
+        "selected",
+        "details",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "assessment": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "NO_DATA",
+            "NOT_ASSESSED",
+            "PARTIAL",
+            "ASSESSED"
+          ]
+        },
+        "total_controls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "assessed_controls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown_controls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "execution": {
+          "$ref": "#/$defs/executionCounts"
+        },
+        "selection": {
+          "type": "object",
+          "properties": {
+            "selected_controls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "not_selected_controls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "attempted_controls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "observed_controls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "evaluated_controls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "informational_controls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unknown_controls": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "selected_controls",
+            "not_selected_controls",
+            "attempted_controls",
+            "observed_controls",
+            "evaluated_controls",
+            "informational_controls",
+            "unknown_controls"
+          ],
+          "additionalProperties": false
+        },
+        "outcomes": {
+          "$ref": "#/$defs/outcomeCounts"
+        },
+        "categories": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unknown": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "outcomes": {
+                "$ref": "#/$defs/outcomeCounts"
+              }
+            },
+            "required": [
+              "total",
+              "unknown",
+              "outcomes"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "status",
+        "total_controls",
+        "assessed_controls",
+        "unknown_controls",
+        "execution",
+        "selection",
+        "outcomes",
+        "categories"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "enum": [
+            "PASS",
+            "REVIEW",
+            "FAIL",
+            "UNKNOWN",
+            "INFO"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "INFO",
+            "LOW",
+            "MEDIUM",
+            "HIGH"
+          ]
+        },
+        "execution": {
+          "enum": [
+            "COMPLETED",
+            "SKIPPED",
+            "NOT_APPLICABLE",
+            "ERROR"
+          ]
+        }
+      },
+      "required": [
+        "outcome",
+        "severity",
+        "execution"
+      ],
+      "additionalProperties": false
+    },
+    "executionCounts": {
+      "type": "object",
+      "properties": {
+        "COMPLETED": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "SKIPPED": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "NOT_APPLICABLE": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ERROR": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "COMPLETED",
+        "SKIPPED",
+        "NOT_APPLICABLE",
+        "ERROR"
+      ],
+      "additionalProperties": false
+    },
+    "outcomeCounts": {
+      "type": "object",
+      "properties": {
+        "PASS": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "REVIEW": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "FAIL": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "UNKNOWN": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "INFO": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "PASS",
+        "REVIEW",
+        "FAIL",
+        "UNKNOWN",
+        "INFO"
+      ],
+      "additionalProperties": false
+    },
+    "riskCounts": {
+      "type": "object",
+      "properties": {
+        "INFO": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "LOW": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "MEDIUM": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "HIGH": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "INFO",
+        "LOW",
+        "MEDIUM",
+        "HIGH"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
