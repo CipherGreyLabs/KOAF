@@ -7,7 +7,7 @@
   <img src="docs/brand/github-readme.png" alt="SCOPE by CipherGreyLabs. Inspect, assess, report.">
 </picture>
 
-SCOPE is a read-only security and privacy assessment tool for Windows and Linux. Use it to review a workstation's network, DNS, browser and endpoint settings or compare two local assessments. Its 35 controls span both platforms. Each run distinguishes observed settings, unavailable evidence and controls that do not apply.
+SCOPE is a read-only security and privacy assessment tool for Windows and Linux. It is intended for security practitioners, IT administrators and anyone reviewing their own workstation. Use it to spot DNS or browser policy drift, review endpoint settings, and compare two local assessments. Its 35 controls span both platforms. Each run distinguishes observed settings, unavailable evidence and controls that do not apply.
 
 ## Dashboard
 
@@ -15,51 +15,16 @@ SCOPE is a read-only security and privacy assessment tool for Windows and Linux.
 
 The dashboard screenshot shows the running application with fictional test findings.
 
-## Install
+## Available now · v0.2.0 Public Preview
 
-For Windows, download the portable executable or installer from [GitHub
-Releases](https://github.com/CipherGreyLabs/SCOPE/releases). Double-click SCOPE
-to start the assessment and open the local dashboard. See the
-[Windows guide](docs/WINDOWS.md) for portable, installer and command-line use.
+Download the [v0.2.0 Public Preview](https://github.com/CipherGreyLabs/SCOPE/releases/tag/v0.2.0). It includes a Windows x64 command-line executable and Python distributions for Windows and Linux.
 
-For Python 3.10 or later, install the wheel in a virtual environment.
+- **Windows x64:** The unsigned preview executable requires explicit commands. Double-clicking it closes the console without opening the dashboard. See the [Windows guide](docs/WINDOWS.md) for the exact commands and checksum instructions.
+- **Windows or Linux with Python 3.10+:** Download the wheel and verify it against `SHA256SUMS-python`. In an active virtual environment, run `python -m pip install scope_assessment-0.2.0-py3-none-any.whl`, then `scope --audit` for terminal output or `scope --gui --redact` for the local dashboard. The legacy `koaf` command still works. The package is distributed through GitHub Releases.
 
-To install from source:
+## Upcoming · v0.2.1
 
-```bash
-git clone https://github.com/CipherGreyLabs/SCOPE.git
-cd SCOPE
-python -m venv .venv
-```
-
-Activate the environment with `source .venv/bin/activate` on Linux or `.venv\Scripts\Activate.ps1` in Windows PowerShell.
-
-```bash
-python -m pip install .
-scope --audit
-scope --audit --json
-scope --audit --json --strict
-scope --gui --redact
-```
-
-The previous `koaf` command still works. The Windows bundle also includes
-`scope-cli-x64.exe`, which provides the same command-line options without
-requiring Python. The local package is named `scope-assessment`; it is not
-published on PyPI.
-
-For Windows automation, run `scope-cli-x64.exe --audit --json` or
-`scope-cli-x64.exe --audit --json --strict`. The desktop executable opens the
-dashboard by default.
-
-To uninstall a Python installation, run `python -m pip uninstall scope-assessment`
-in the environment where you installed it. To remove the standalone executable,
-delete the downloaded file.
-
-CI also builds a Windows desktop executable, console client, per-user installer
-and Python wheel/source archive as downloadable candidate artifacts. Build
-dependencies are pinned. The v0.2.0 preview executable is unsigned. See the
-[code signing policy](docs/CODE_SIGNING.md) and [release
-checklist](docs/RELEASE_CANDIDATE.md).
+The next preview adds a double-click Windows desktop launcher with progress and recovery, a per-user installer with a Start Menu shortcut, and a separate console executable for automation. v0.2.1 is unreleased. Windows publication requires trusted, timestamped Authenticode signatures and release qualification. See the [changelog](CHANGELOG.md) and [code signing policy](docs/CODE_SIGNING.md).
 
 ## Supported checks
 

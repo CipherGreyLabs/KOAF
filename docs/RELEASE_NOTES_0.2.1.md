@@ -1,3 +1,7 @@
+# v0.2.1 release notes draft
+
+v0.2.1 is unreleased. The installation instructions below apply once it is published.
+
 This preview makes SCOPE a double-click desktop application on Windows. Opening
 the portable executable without arguments starts the read-only assessment,
 shows progress, and opens the local dashboard in the default browser. The
