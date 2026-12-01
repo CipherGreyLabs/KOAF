@@ -382,3 +382,34 @@ jobs:
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
           subject-path: release-windows/*
+
+  verify-provenance:
+    name: Verify exact main release provenance
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1234240077'
+    needs: [provenance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Independently verify the attested files from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh run download "$GITHUB_RUN_ID" --name scope-python --dir release-python
+          gh run download "$GITHUB_RUN_ID" --name scope-windows --dir release-windows
+          python3 packaging/verify_release.py release-python python
+          python3 packaging/verify_release.py release-windows windows
+          for artifact in release-python/* release-windows/*; do
+            gh attestation verify "$artifact" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" \
+              --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+          echo "All seven exact-commit release files verified."
