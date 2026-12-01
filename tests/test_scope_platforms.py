@@ -27,6 +27,7 @@ def test_windows_dispatch_and_registry(monkeypatch):
     monkeypatch.setattr(engine.platform, "system", lambda: "Windows")
     monkeypatch.setattr(windows, "_query", lambda _: None)
     monkeypatch.setattr(engine, "check_firefox", lambda: [])
+    monkeypatch.setattr(engine, "check_browser_policy", lambda: [])
     findings, _alerts = engine.AuditEngine(Logger()).run()
     indexed = {f.control_id: f for f in findings if f.control_id}
     assert set(indexed) == {c.id for group in CATALOG.values() for c in group}

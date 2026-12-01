@@ -56,6 +56,8 @@ def test_engine_failure_details_are_redacted(monkeypatch):
     monkeypatch.setattr(engine_module, "check_host", lambda: [])
     monkeypatch.setattr(engine_module, "check_firefox", lambda: [])
     monkeypatch.setattr(engine_module.linux_security, "check_endpoint", lambda: [])
+    monkeypatch.setattr(engine_module, "check_browser_policy", lambda: [])
+    monkeypatch.setattr(engine_module, "check_dns_policy", lambda: [])
 
     findings, _alerts = AuditEngine(DummyLogger(), external_enabled=False).run()
     failure = next(finding for finding in findings if finding.category == "Engine")
@@ -113,6 +115,8 @@ def test_engine_check_failure_reports_unknown_not_a_confirmed_high_risk(monkeypa
     monkeypatch.setattr(engine_module, "check_host", lambda: [])
     monkeypatch.setattr(engine_module, "check_firefox", lambda: [])
     monkeypatch.setattr(engine_module.linux_security, "check_endpoint", lambda: [])
+    monkeypatch.setattr(engine_module, "check_browser_policy", lambda: [])
+    monkeypatch.setattr(engine_module, "check_dns_policy", lambda: [])
 
     findings, alerts = AuditEngine(DummyLogger()).run()
     failure = next(item for item in findings if item.category == "Engine")
@@ -132,6 +136,8 @@ def test_progress_counts_all_planned_groups(monkeypatch):
         monkeypatch.setattr(engine_module, name, lambda: [])
     monkeypatch.setattr(engine_module, "check_external", lambda enabled: [])
     monkeypatch.setattr(engine_module.linux_security, "check_endpoint", lambda: [])
+    monkeypatch.setattr(engine_module, "check_browser_policy", lambda: [])
+    monkeypatch.setattr(engine_module, "check_dns_policy", lambda: [])
     steps = []
     AuditEngine(DummyLogger()).run(progress=lambda done, total: steps.append((done, total)))
     assert steps == [(index, len(CATALOG)) for index in range(len(CATALOG) + 1)]

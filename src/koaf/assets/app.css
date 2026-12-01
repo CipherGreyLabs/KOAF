@@ -211,3 +211,6 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .session-row { display:grid; gap:4px; padding:10px 0; border-top:1px solid #34554d; overflow-wrap:anywhere; font-size:12px; }
 .session-row span { color:#b5c7d7; }
 @media print { .session-row span, .session-row strong, .audit-session { color:#15202b !important; } }
+
+#baselineInput { display:block; max-width:100%; margin:8px 0; font:inherit; font-size:12px; }
+@media print { #baselineInput, #clearBaseline, label[for="baselineInput"] { display:none !important; } }

@@ -146,6 +146,15 @@
               <p class="helper-text">Last 10 completed audits. Summaries are kept in memory until SCOPE closes.</p>
               <div id="historyList"></div>
             </section>
+            <section class="panel panel-compact">
+              <h2>Compare saved report</h2>
+              <p class="helper-text">Select an exported redacted SCOPE report. Only control states are retained in this page.</p>
+              <label for="baselineInput">Baseline JSON</label>
+              <input id="baselineInput" type="file" accept=".json,application/json">
+              <button id="clearBaseline" type="button" class="button ghost">Clear baseline</button>
+              <p id="baselineStatus" class="helper-text" role="status">No baseline selected.</p>
+              <div id="baselineChanges"></div>
+            </section>
             <section class="privacy-card">
               <div class="privacy-icon" aria-hidden="true">✧</div>
               <strong>Privacy by design.</strong>

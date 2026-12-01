@@ -155,6 +155,8 @@ def main() -> None:
             assert "203.0.113.44" not in raw_report
             assert "test-host.local" not in raw_report
             assert json.loads(raw_report)["redacted"] is True
+            desktop.locator("#baselineInput").set_input_files(str(exported))
+            expect(desktop.locator("#baselineStatus")).to_contain_text("0 control-state changes")
 
             desktop.locator("#revealButton").click()
             desktop.get_by_text("203.0.113.44", exact=True).wait_for()
@@ -194,6 +196,9 @@ def main() -> None:
             expect(desktop.locator("#changeList")).to_contain_text("NET-001")
             expect(desktop.locator("#historyList")).to_contain_text("Audit #1")
             expect(desktop.locator("#historyList")).to_contain_text("Audit #2")
+            expect(desktop.locator("#baselineChanges")).to_contain_text("NET-001")
+            desktop.locator("#clearBaseline").click()
+            expect(desktop.locator("#baselineStatus")).to_have_text("No baseline selected.")
             expect(desktop.locator("#privacyState")).to_have_text("Sensitive values hidden")
 
             assert not errors, f"JavaScript exceptions: {errors}"

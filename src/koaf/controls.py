@@ -22,6 +22,15 @@ CATALOG = {
         Control("DNS-001", "DNS", "Configured resolvers"),
         Control("DNS-002", "DNS", "Local DNS stub resolver"),
     ),
+    "dns_policy": (
+        Control("DNS-003", "DNS", "Resolver routing policy"),
+        Control("DNS-004", "DNS", "Encrypted DNS configuration"),
+    ),
+    "browser_policy": (
+        Control("BRW-010", "Browser", "Chrome managed policy"),
+        Control("BRW-011", "Browser", "Edge managed policy"),
+        Control("BRW-012", "Browser", "Firefox enterprise policy"),
+    ),
     "external": (
         Control("EXT-001", "External", "Public IPv4"),
         Control("EXT-002", "External", "External provider classification"),

@@ -17,6 +17,10 @@
 
 ### Features
 
+- Inspect local Chrome, Edge and Firefox policy keys and resolver routing/encryption settings.
+- Compare a saved redacted JSON report with the current audit in the browser.
+- Build Windows executable and Python distribution artifacts with checksums and dependency SBOM.
+
 - Run repeat audits from the dashboard with group progress and a ten-entry in-memory summary history.
 - Compare control outcomes, severity and execution state between consecutive completed audits.
 

@@ -67,3 +67,24 @@ def check_dns() -> list[Finding]:
         execution=ExecutionState.COMPLETED if available else ExecutionState.ERROR,
     ))
     return findings
+
+
+def check_dns_policy() -> list[Finding]:
+    """Inventory systemd-resolved routing and DNS-over-TLS settings."""
+    findings = []
+    for cid, title, command in (
+        ("DNS-003", "Resolver routing policy", "domain"),
+        ("DNS-004", "Encrypted DNS configuration", "dnsovertls"),
+    ):
+        result = run_cmd(["resolvectl", command], timeout=3)
+        available = result.returncode == 0 and bool(result.stdout.strip())
+        findings.append(Finding(
+            "DNS", title, "Configuration observed" if available else "Unavailable",
+            Severity.INFO,
+            "Configured resolver settings only; no DNS queries or traffic inspection.",
+            evidence=result.stdout[:4096] if available else "",
+            sensitive_evidence=True, control_id=cid,
+            outcome=CheckOutcome.INFO if available else CheckOutcome.UNKNOWN,
+            execution=ExecutionState.COMPLETED if available else ExecutionState.ERROR,
+        ))
+    return findings

@@ -218,3 +218,23 @@ def check_platform_security() -> list[Finding]:
             "Firmware status requires supported UEFI and sufficient permissions.",
         ),
     ]
+
+
+def check_dns_policy() -> list[Finding]:
+    rules = _query(
+        "Get-DnsClientNrptPolicy -Effective | Select-Object Namespace,NameServers"
+    )
+    doh = _query(
+        "Get-DnsClientDohServerAddress | Select-Object ServerAddress,AllowFallbackToUdp,"
+        "AutoUpgrade"
+    )
+    return [
+        _observed(
+            "DNS-003", "DNS", "Resolver routing policy", rules,
+            "Effective NRPT inventory, not proof of actual DNS query routing.", empty_ok=True,
+        ),
+        _observed(
+            "DNS-004", "DNS", "Encrypted DNS configuration", doh,
+            "Configured DoH server mappings, not proof of encrypted DNS use.", empty_ok=True,
+        ),
+    ]
