@@ -37,16 +37,44 @@ def run_cmd(
             return CmdResult(127, "", "System command not found")
         argv = [executable, *argv[1:]]
         env = {"PATH": _SYSTEM_PATH, "LC_ALL": "C", "SYSTEMD_PAGER": "cat"}
+    job = None
+    creationflags = 0
+    if os.name == "nt":
+        from koaf.windows_job import CREATE_SUSPENDED, WindowsJob
+
+        try:
+            job = WindowsJob()
+        except OSError:
+            return CmdResult(1, "", "Windows process containment unavailable")
+        creationflags = CREATE_SUSPENDED
     try:
         process = subprocess.Popen(  # nosec B603
             argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, bufsize=0, env=env,
-            start_new_session=os.name == "posix",
+            start_new_session=os.name == "posix", creationflags=creationflags,
         )
     except FileNotFoundError:
+        if job is not None:
+            job.close()
         return CmdResult(127, "", "Command not found")
     except OSError:
+        if job is not None:
+            job.close()
         return CmdResult(1, "", "Command could not start")
+    if job is not None:
+        try:
+            job.assign_and_resume(process.pid)
+        except OSError:
+            job.close()
+            try:
+                process.kill()
+                process.wait(timeout=1)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            for stream in (process.stdout, process.stderr):
+                if stream is not None:
+                    stream.close()
+            return CmdResult(1, "", "Windows process containment failed")
 
     buffers = [bytearray(), bytearray()]
     limit_hit = threading.Event()
@@ -94,6 +122,8 @@ def run_cmd(
                 break
             time.sleep(min(0.01, remaining))
     finally:
+        if job is not None:
+            job.close()
         if os.name == "posix" and (reason is not None or process.poll() is None):
             try:
                 os.killpg(process.pid, signal.SIGKILL)
