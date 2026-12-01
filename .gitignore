@@ -12,6 +12,8 @@ build/
 dist/
 
 .pytest_cache/
+.hypothesis/
+coverage.xml
 .ruff_cache/
 .coverage
 htmlcov/
