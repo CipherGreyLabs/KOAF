@@ -25,6 +25,12 @@ package paths, Python path, evidence path, `-RequireStandardUser` and
 Certification Kit from an elevated interactive session, keep the report
 private, and record its result against the candidate digest.
 
+The WACK summary retains both the overall result and individual test
+results. The optional Blocked executables test checks compatibility
+with Windows in S mode. SCOPE supports desktop Windows outside S mode
+and uses Windows PowerShell for its collectors.
+[Microsoft Desktop Bridge tests](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests)
+
 Use the [listing materials](LISTING.md) and [privacy policy](PRIVACY.md) for
 the Store submission. Partner Center assigns the final identity and signs
 the distributed app. See the [standalone signing policy](../CODE_SIGNING.md)

@@ -29,7 +29,8 @@ are optional.
 
 **System requirements** Windows 10 version 2004 or later, or Windows 11,
 on x64, with a current desktop browser. Some controls depend on Windows
-edition, firmware and account permissions.
+edition, firmware and account permissions. S mode is outside the supported
+configuration because SCOPE uses Windows PowerShell collectors.
 
 **Screenshot** `dashboard.png` (1440 × 900). Caption: Review findings by
 category, severity and control outcome. The screenshot uses fictional data.

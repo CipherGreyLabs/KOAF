@@ -103,7 +103,9 @@ jobs:
                   $certification.SelectNodes('//*') | ForEach-Object { $_.LocalName } |
                     Sort-Object -Unique | Select-Object -First 40
                 )
-                if ($code -eq 0 -and $partial -ne 'TRUE') {
+                # The Desktop Bridge Blocked executables test is informational.
+                $blocking = @($result.tests | Where-Object { $_.result -eq 'FAIL' -and $_.name -ne 'Blocked executables' })
+                if ($code -eq 0 -and $partial -ne 'TRUE' -and $blocking.Count -eq 0) {
                   if ($overall -eq 'PASS') { $result.status = 'PASS' }
                   if ($overall -eq 'WARNING') { $result.status = 'PASS_WITH_WARNINGS' }
                 }
