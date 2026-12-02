@@ -63,8 +63,9 @@ jobs:
           "$bin/python" -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/runtime-requirements.lock
           "$bin/python" -m pip install --no-deps release-python/*.whl
           "$bin/python" -m pip check
-          "$bin/scope" --audit --json > smoke.json
-          "$bin/python" -c 'import json; r=json.load(open("smoke.json", encoding="utf-8-sig")); assert r["tool"] == "SCOPE" and r["version"] == "0.2.1" and r["redacted"]'
+          cli="$bin/scope"
+          if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.exe"; fi
+          python packaging/smoke_exe.py "$cli"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: runner.os == 'Linux'
         with:
