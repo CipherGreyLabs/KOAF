@@ -19,6 +19,10 @@ new version number, a public tag or a stable release.
   files in total, with matching checksums.
 - Build attestations are generated and independently verified for all nine
   files against the exact main source commit and CI workflow.
+- The Python qualification jobs install and exercise both distributions on
+  Linux and Windows. Each `scope-python-qualification-*` artifact records
+  the commit, Python version, CI run and attempt, and checksums for the
+  files tested.
 
 Use the successful push run on main as the artifact source. A pull request
 build or a successful run for another commit is not a substitute.
@@ -42,8 +46,9 @@ collide. Their content must remain unchanged.
   checks.
 - Review the release notes and the documented limitations in SECURITY.md.
 - Use the manually triggered release workflow only after approving publication.
-  It verifies the exact successful main build and its attestations, creates a
-  draft, checks the uploaded bytes and then publishes a prerelease.
+  The Python preview uses `release-python.yml`. It verifies the exact
+  successful main build and its attestations, creates a draft, checks the
+  uploaded bytes and then publishes a prerelease if publication was enabled.
 
 For v0.2.1 publication, require trusted timestamped Authenticode on the exact
 tested and attested desktop executable, console client and installer. Record

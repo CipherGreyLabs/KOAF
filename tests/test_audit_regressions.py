@@ -48,6 +48,20 @@ def test_network_reports_unknown_when_ip_tool_fails(monkeypatch):
     )
 
 
+def test_link_local_observation_does_not_hide_unavailable_ipv6_routes(monkeypatch):
+    def command(argv, timeout=3):
+        if argv == ["ip", "-6", "route"]:
+            return CmdResult(1, "", "unavailable")
+        return _mock_network_command(argv, timeout)
+
+    monkeypatch.setattr(network_checks, "run_cmd", command)
+    findings = network_checks.check_network()
+    ipv6 = next(f for f in findings if f.control_id == "NET-003")
+    assert ipv6.status == "IPv6 routes unavailable"
+    assert ipv6.outcome.value == "UNKNOWN"
+    assert ipv6.execution.value == "ERROR"
+
+
 def test_machine_id_contents_are_never_read(tmp_path, monkeypatch):
     machine_id = tmp_path / "machine-id"
     machine_id.write_text("super-secret-stable-identifier")
@@ -85,6 +99,21 @@ def test_firefox_startup_override_is_not_live_policy(tmp_path, monkeypatch):
     )
     assert finding.status == "Startup override differs from stored preference"
     assert finding.outcome.value == "UNKNOWN"
+
+
+@pytest.mark.parametrize(("mode", "status", "outcome"), [
+    ("2", "DoH first", "INFO"),
+    ("5", "Explicitly off", "INFO"),
+    ("99", "Stored DoH mode unrecognized", "UNKNOWN"),
+])
+def test_firefox_doh_mode_is_an_observation(tmp_path, monkeypatch, mode, status, outcome):
+    profile = tmp_path / ".mozilla" / "firefox" / "fixture.default-release"
+    profile.mkdir(parents=True)
+    (profile / "prefs.js").write_text(f'user_pref("network.trr.mode", {mode});\n', encoding="utf-8")
+    monkeypatch.setattr(firefox_checks.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(firefox_checks.Path, "home", lambda: tmp_path)
+    finding = next(f for f in firefox_checks.check_firefox() if f.control_id == "BRW-005")
+    assert (finding.status, finding.outcome.value) == (status, outcome)
 
 
 def test_redirect_to_unapproved_host_is_rejected_before_request():
