@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Confirm release version (v0.2.1)
+        description: Confirm the source version prefixed with v
         required: true
         type: string
 
@@ -40,7 +40,7 @@ jobs:
       - name: Find tested main build
         run: |
           set -euo pipefail
-          test "$VERSION" = v0.2.1
+          test "$VERSION" = "v$(python packaging/verify_release.py --version)"
           RUN_ID=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId,headSha,conclusion --jq '.[0].databaseId // empty')
           test -n "$RUN_ID"
           gh run download "$RUN_ID" --name scope-python --dir release-python
@@ -81,11 +81,11 @@ jobs:
           fi
           mv release-python/SHA256SUMS release-python/SHA256SUMS-python
           mv release-windows/SHA256SUMS release-windows/SHA256SUMS-windows
-          gh release create "$VERSION" --target "$TARGET" --title "SCOPE v0.2.1 — Public Preview" --draft --prerelease \
-            --notes-file docs/RELEASE_NOTES_0.2.1.md \
+          gh release create "$VERSION" --target "$TARGET" --title "SCOPE $VERSION — Public Preview" --draft --prerelease \
+            --notes-file "docs/RELEASE_NOTES_${VERSION#v}.md" \
             release-python/* release-windows/*
           # A failed upload leaves a draft for inspection, not a partial public release.
-          EXPECTED=$(printf '%s\n' SHA256SUMS-python SHA256SUMS-windows runtime-dependencies.cdx.json scope_assessment-0.2.1-py3-none-any.whl scope_assessment-0.2.1.tar.gz scope-windows-x64.exe scope-cli-x64.exe SCOPE-Setup-x64.exe windows-build-inventory.json | sort)
+          EXPECTED=$(printf '%s\n' release-python/* release-windows/* | sed 's@.*/@@' | sort)
           ACTUAL=$(gh release view "$VERSION" --json assets --jq '.assets[].name' | sort)
           test "$ACTUAL" = "$EXPECTED"
           # Verify the uploaded bytes before making the draft public.

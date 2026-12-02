@@ -24,7 +24,9 @@ Download the [v0.2.0 Public Preview](https://github.com/CipherGreyLabs/SCOPE/rel
 
 ## Upcoming · v0.2.1
 
-The next preview adds a double-click Windows desktop launcher with progress and recovery, a per-user installer with a Start Menu shortcut, and a separate console executable for automation. v0.2.1 is unreleased. Windows publication requires trusted, timestamped Authenticode signatures and release qualification. See the [changelog](CHANGELOG.md) and [code signing policy](docs/CODE_SIGNING.md).
+v0.2.1 is unreleased. The [Python preview installation instructions](docs/RELEASE_NOTES_PYTHON_0.2.1.md) cover Windows and Linux when the wheel becomes available.
+
+The standalone Windows candidate adds a desktop launcher, a per-user installer, and a separate console executable. Publication requires trusted, timestamped Authenticode signatures and release qualification. See the [changelog](CHANGELOG.md) and [code signing policy](docs/CODE_SIGNING.md).
 
 ## Supported checks
 

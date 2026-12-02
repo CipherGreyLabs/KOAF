@@ -2,6 +2,12 @@
 
 ## v0.2.1 (unreleased)
 
+- Treat conflicting collector observations as unknown and require matching
+  control catalogs for dashboard baseline imports.
+- Clear the dashboard report and baseline when its session ends.
+- Use one version across the package, application and Windows release builds.
+- Verify clean wheel and source installations on Linux and Windows against
+  the checksums and provenance of the exact main commit.
 - Add Windows executable identity, version metadata and the SCOPE icon.
 - Open the local dashboard automatically when the Windows desktop app starts
   without arguments.
