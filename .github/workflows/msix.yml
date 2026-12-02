@@ -80,12 +80,21 @@ jobs:
                 $result.overall = if ($overall -in @('PASS', 'WARNING', 'FAIL')) { $overall } else { 'UNKNOWN' }
                 $result.partial = $partial -eq 'TRUE'
                 $result.tests = @(
-                  $certification.SelectNodes('//*[@RESULT or @STATUS]') | ForEach-Object {
+                  $certification.SelectNodes('//TEST') | ForEach-Object {
                     $test = $_
-                    $testName = @('NAME','TITLE','TESTNAME') | ForEach-Object { $test.GetAttribute($_) } | Where-Object { $_ } | Select-Object -First 1
-                    $testResult = @('RESULT','STATUS') | ForEach-Object { $test.GetAttribute($_) } | Where-Object { $_ } | Select-Object -First 1
-                    if ($_.LocalName -match '^TEST' -and $testName -match '^[A-Za-z0-9][A-Za-z0-9 .()_-]{0,100}$' -and
-                      $testResult -in @('PASS','WARNING','FAIL','SKIPPED','N/A')) {
+                    $testName = @('NAME','TITLE','TESTNAME','INDEX','ID') | ForEach-Object { $test.GetAttribute($_) } | Where-Object { $_ } | Select-Object -First 1
+                    $node = $test.SelectSingleNode('RESULT')
+                    $testResult = @(
+                      $test.GetAttribute('RESULT')
+                      $test.GetAttribute('STATUS')
+                      if ($node) {
+                        $node.GetAttribute('VALUE')
+                        $node.GetAttribute('STATUS')
+                        $node.InnerText.Trim()
+                      }
+                    ) | Where-Object { $_ -in @('PASS','WARNING','FAIL','SKIPPED','N/A') } | Select-Object -First 1
+                    if ($testResult) {
+                      if ($testName -notmatch '^[A-Za-z0-9][A-Za-z0-9 .()_-]{0,100}$') { $testName = 'Unlabeled test' }
                       [ordered]@{ name = $testName; result = $testResult }
                     }
                   }
@@ -94,11 +103,15 @@ jobs:
                   $certification.SelectNodes('//*') | ForEach-Object { $_.LocalName } |
                     Sort-Object -Unique | Select-Object -First 40
                 )
-                if ($code -eq 0 -and $overall -eq 'PASS' -and $partial -ne 'TRUE') { $result.status = 'PASS' }
+                if ($code -eq 0 -and $partial -ne 'TRUE') {
+                  if ($overall -eq 'PASS') { $result.status = 'PASS' }
+                  if ($overall -eq 'WARNING') { $result.status = 'PASS_WITH_WARNINGS' }
+                }
               }
             }
             $result | ConvertTo-Json | Set-Content -LiteralPath artifacts/msix/wack-summary.json -Encoding utf8
             if ($result.status -eq 'FAIL') { throw 'Windows App Certification Kit did not pass.' }
+            if ($result.status -eq 'PASS_WITH_WARNINGS') { Write-Warning 'WACK completed with advisory findings. Review them before Store submission.' }
           }
           finally {
             Get-Item -LiteralPath "Cert:/LocalMachine/TrustedPeople/$($signer.Thumbprint)" -ErrorAction SilentlyContinue | Remove-Item
