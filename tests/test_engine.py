@@ -17,6 +17,8 @@ def test_correlation_warns_when_external_check_is_skipped():
             status="Skipped by user",
             severity=Severity.INFO,
             details="External IP lookup was disabled.",
+            control_id="EXT-001",
+            selected=False,
         )
     ]
 

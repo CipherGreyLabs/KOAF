@@ -77,6 +77,34 @@ _ALIASES = {
     "Hostname entropy": "HST-001",
 }
 
+_CONTROLS = {control.id: control for group in CATALOG.values() for control in group}
+
+
+def resolve_observations(findings: list[Finding]) -> list[Finding]:
+    """Keep identical duplicates once and discard evidence from conflicting rows."""
+    result: list[Finding] = []
+    positions: dict[str, int] = {}
+    for finding in findings:
+        key = finding.control_id
+        if not key:
+            result.append(finding)
+            continue
+        if key not in positions:
+            positions[key] = len(result)
+            result.append(finding)
+            continue
+        index = positions[key]
+        if result[index] != finding:
+            control = _CONTROLS.get(key, Control(key, "Engine", "Unrecognized control"))
+            selected = result[index].selected or finding.selected
+            result[index] = Finding(
+                control.category, control.title, "Conflicting collector results", Severity.INFO,
+                "The collector returned inconsistent observations for this control.",
+                outcome=CheckOutcome.UNKNOWN, control_id=key, selected=selected,
+                execution=ExecutionState.ERROR if selected else ExecutionState.SKIPPED,
+            )
+    return result
+
 
 def normalize_group(
     group: str, findings: list[Finding], *,
@@ -85,24 +113,25 @@ def normalize_group(
     controls = CATALOG[group]
     by_title = {item.title: item.id for item in controls}
     valid = {item.id for item in controls}
-    found: dict[str, Finding] = {}
+    observations: list[Finding] = []
     diagnostics = []
     for finding in findings:
         key = finding.control_id or by_title.get(finding.title) or _ALIASES.get(finding.title)
-        if key in valid and key not in found:
-            found[key] = replace(
-                finding, control_id=key, selected=not skipped and finding.selected,
-                outcome=(
-                    finding.outcome if finding.execution == ExecutionState.COMPLETED
-                    else CheckOutcome.UNKNOWN
-                ),
-            )
+        if key in valid:
+            selected = applicable and not skipped and finding.selected
+            observations.append(replace(
+                finding, control_id=key, selected=selected,
+                execution=ExecutionState.SKIPPED if skipped else finding.execution,
+            ))
         else:
             diagnostics.append(replace(
                 finding, category="Engine", control_id="", severity=Severity.INFO,
-                outcome=CheckOutcome.UNKNOWN, execution=ExecutionState.ERROR,
+                title="Unexpected collector result", status="Unrecognized control",
+                details="The collector returned a result outside its control catalog.",
+                evidence="", outcome=CheckOutcome.UNKNOWN, execution=ExecutionState.ERROR,
                 selected=False,
             ))
+    found = {finding.control_id: finding for finding in resolve_observations(observations)}
     result = []
     for control in controls:
         if control.id in found:
