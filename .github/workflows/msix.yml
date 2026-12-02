@@ -61,6 +61,7 @@ jobs:
               & $signtool sign /fd SHA256 /sha1 $signer.Thumbprint $package
               & $signtool verify /pa $package
             }
+            packaging/msix/Invoke-HostedStandardUserTest.ps1 -Package $appx -Evidence artifacts/msix/standard-user-tests.json
             packaging/msix/Test-Msix.ps1 -Package $appx -Upgrade $upgrade -Python .build-venv/Scripts/python.exe -Evidence artifacts/msix/installed-tests.json
             $kit = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/App Certification Kit/appcert.exe'
             $interactive = (Get-Process -Id $PID).SessionId -gt 0 -and [Environment]::UserInteractive
