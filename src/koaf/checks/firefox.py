@@ -13,6 +13,7 @@ _PREF_LINE = re.compile(
     r'^\s*user_pref\(\s*"([^"]+)"\s*,\s*([^)]*?)\s*\)\s*;',
     re.MULTILINE,
 )
+_DOH_MODES = {"0": "Default", "2": "DoH first", "3": "DoH only", "5": "Explicitly off"}
 
 
 def _parse_prefs(text: str) -> dict[str, str]:
@@ -102,6 +103,21 @@ def _select_profile(base: Path, profiles: list[Path]) -> Path | None:
         sections = config.sections()
         if len(sections) > 256:
             raise ValueError("Firefox profile configuration exceeds audit limit")
+        installed = {
+            config.get(section, "Default")
+            for section in sections
+            if section.startswith("Install") and config.has_option(section, "Default")
+        }
+        if installed:
+            if len(installed) != 1:
+                return None
+            raw, = installed
+            candidate = base / raw
+            if not raw or not candidate.absolute().is_relative_to(base.absolute()):
+                raise ValueError("Profile outside the supported local directory")
+            return candidate if _local_path(candidate / "prefs.js") and (
+                candidate / "prefs.js"
+            ).is_file() else None
         for section in sections:
             if not section.startswith("Profile"):
                 continue
@@ -172,7 +188,7 @@ def check_firefox() -> list[Finding]:
 
     if profile is None:
         return [Finding(
-            "Browser", "Firefox profile", "Multiple profiles; default unresolved",
+            "Browser", "Firefox profile", "Default profile unresolved",
             Severity.INFO, "No profile was guessed.", outcome=CheckOutcome.UNKNOWN,
             control_id="BRW-001",
         )]
@@ -219,9 +235,9 @@ def check_firefox() -> list[Finding]:
         (
             "BRW-005",
             "network.trr.mode",
-            "5",
+            None,
             "Firefox DNS-over-HTTPS mode",
-            "Reference preference: network.trr.mode = 5 disables Firefox DoH.",
+            "Stored Firefox preference only. Actual DNS transport can vary by policy and query.",
         ),
         (
             "BRW-006",
@@ -264,10 +280,11 @@ def check_firefox() -> list[Finding]:
             status = "Not explicitly set"
             severity = Severity.INFO
             outcome = CheckOutcome.UNKNOWN
-        elif (
-            (expected in {"true", "false"} and configured not in {"true", "false"})
-            or (expected == "5" and not re.fullmatch(r"[+-]?[0-9]+", configured))
-        ):
+        elif expected is None:
+            status = _DOH_MODES.get(configured, "Stored DoH mode unrecognized")
+            severity = Severity.INFO
+            outcome = CheckOutcome.INFO if configured in _DOH_MODES else CheckOutcome.UNKNOWN
+        elif configured not in {"true", "false"}:
             status = "Stored preference has an unexpected type"
             severity = Severity.INFO
             outcome = CheckOutcome.UNKNOWN

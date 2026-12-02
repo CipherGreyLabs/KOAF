@@ -11,6 +11,8 @@ import threading
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
+from verify_release import VERSION
+
 exe = str(Path(sys.argv[1]).absolute())
 if "--windows-binary" in sys.argv:
     import pefile
@@ -28,7 +30,7 @@ assert all(f["execution"] == "SKIPPED" for f in data["findings"]
 # Check the actual release binary, not a mocked CLI, in an empty working directory.
 with tempfile.TemporaryDirectory() as work:
     version = subprocess.run([exe, "--version"], capture_output=True, timeout=30, check=True)
-    assert version.stdout.strip() == b"0.2.1"
+    assert version.stdout.strip() == VERSION.encode("ascii")
     strict = subprocess.run(
         [exe, "--audit", "--json", "--strict"],
         capture_output=True, timeout=180, cwd=work,
@@ -43,6 +45,10 @@ with tempfile.TemporaryDirectory() as work:
         for index in range(1, total + 1)
     }
     assert ids == expected and len(controls) == len(ids)
+    assert all(
+        row["outcome"] == "UNKNOWN"
+        for row in controls if not row["selected"] or row["execution"] != "COMPLETED"
+    )
     assert report["redacted"] is True
     assert report["scope"]["external_enabled"] is False
     other_platform = "LNX-" if os.name == "nt" else "WIN-"

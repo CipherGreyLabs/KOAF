@@ -90,11 +90,11 @@ def _check_network_text() -> list[Finding]:
         ipv6_severity = Severity.INFO
         ipv6_details = "The local ip address command failed; IPv6 posture is unknown."
         ipv6_evidence = ""
-    elif global_v6 and ip6_route.returncode != 0:
-        ipv6_status = "Global IPv6 observed; routes unknown"
+    elif ip6_route.returncode != 0:
+        ipv6_status = "IPv6 routes unavailable"
         ipv6_severity = Severity.INFO
-        ipv6_details = "IPv6 address observed, but routing could not be inspected."
-        ipv6_evidence = ", ".join(global_v6)
+        ipv6_details = "IPv6 routing could not be inspected."
+        ipv6_evidence = ", ".join(global_v6 + link_local_v6)
     elif global_v6 and ipv6_default:
         ipv6_status = "Global IPv6 with default route"
         ipv6_severity = Severity.MEDIUM

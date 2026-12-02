@@ -75,8 +75,11 @@ def _query(expression: str) -> list[dict] | None:
 def _observed(
     cid: str, category: str, title: str, rows: list[dict] | None,
     details: str, *, review: bool = False, empty_ok: bool = False,
+    required: tuple[str, ...] = (),
 ) -> Finding:
-    if rows is None or (not rows and not empty_ok):
+    if rows is None or (not rows and not empty_ok) or any(
+        row.get(field) is None for row in rows for field in required
+    ):
         return Finding(
             category, title, "Unavailable or no data", Severity.INFO, details,
             outcome=CheckOutcome.UNKNOWN, control_id=cid, execution=ExecutionState.ERROR,
@@ -117,11 +120,12 @@ def check_network() -> list[Finding]:
         _observed(
             "NET-001", "Network", "Network adapter inventory", adapters,
             "Adapter inventory only; does not establish VPN operation or traffic paths.",
+            required=("Name", "Status", "ifIndex"),
         ),
         _observed(
             "NET-002", "Network", "IPv4 default routes", routes,
             "Observed default routes; per-application routing is not established.",
-            empty_ok=True,
+            empty_ok=True, required=("InterfaceIndex", "NextHop", "RouteMetric"),
         ),
         _observed(
             "NET-003", "Network", "IPv6 address inventory", addresses,
@@ -141,6 +145,7 @@ def check_dns() -> list[Finding]:
         _observed(
             "DNS-001", "DNS", "Configured DNS servers", rows,
             "Per-interface DNS configuration; not proof of actual DNS query routing.",
+            required=("InterfaceIndex", "AddressFamily", "ServerAddresses"),
         ),
         Finding(
             "DNS", "Linux stub resolver", "Not applicable on Windows", Severity.INFO,
@@ -273,9 +278,11 @@ def check_dns_policy() -> list[Finding]:
         _observed(
             "DNS-003", "DNS", "Resolver routing policy", rules,
             "Effective NRPT inventory, not proof of actual DNS query routing.", empty_ok=True,
+            required=("Namespace",),
         ),
         _observed(
             "DNS-004", "DNS", "Encrypted DNS configuration", doh,
             "Configured DoH server mappings, not proof of encrypted DNS use.", empty_ok=True,
+            required=("ServerAddress", "AllowFallbackToUdp", "AutoUpgrade"),
         ),
     ]

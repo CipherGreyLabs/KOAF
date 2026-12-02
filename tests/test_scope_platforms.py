@@ -81,6 +81,20 @@ def test_firefox_configured_default_profile(tmp_path):
     assert _select_profile(tmp_path, []) == profile
 
 
+def test_firefox_install_defaults_take_precedence_and_must_agree(tmp_path):
+    legacy = tmp_path / "legacy"
+    current = tmp_path / "current"
+    for profile in (legacy, current):
+        profile.mkdir()
+        (profile / "prefs.js").write_text("", encoding="utf-8")
+    config = tmp_path / "profiles.ini"
+    lines = "[Profile0]\nIsRelative=1\nPath=legacy\nDefault=1\n[InstallA]\nDefault=current\n"
+    config.write_text(lines, encoding="utf-8")
+    assert _select_profile(tmp_path, [legacy, current]) == current
+    config.write_text(lines + "[InstallB]\nDefault=legacy\n", encoding="utf-8")
+    assert _select_profile(tmp_path, [legacy, current]) is None
+
+
 
 def test_windows_numeric_status_values(monkeypatch):
     def query(expression):
@@ -102,6 +116,14 @@ def test_empty_windows_route_inventory_is_observed(monkeypatch):
 def test_windows_missing_security_fields_are_unknown(monkeypatch):
     monkeypatch.setattr(windows, "_query", lambda _: [{"Unexpected": True}])
     assert all(f.outcome == CheckOutcome.UNKNOWN for f in windows.check_endpoint())
+
+
+def test_windows_missing_network_and_dns_fields_are_unknown(monkeypatch):
+    monkeypatch.setattr(windows, "_query", lambda _: [{"Unexpected": True}])
+    findings = windows.check_network() + windows.check_dns() + windows.check_dns_policy()
+    assert all(f.outcome == CheckOutcome.UNKNOWN for f in findings)
+    assert all(f.execution == ExecutionState.ERROR for f in findings
+               if f.execution != ExecutionState.NOT_APPLICABLE)
 
 
 def test_windows_access_denied_is_unknown(monkeypatch):

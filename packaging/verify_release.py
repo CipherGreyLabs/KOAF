@@ -2,13 +2,18 @@
 
 import hashlib
 import re
+import runpy
 import sys
 from pathlib import Path
 
+VERSION = runpy.run_path(str(Path(__file__).resolve().parents[1] / "src/koaf/__init__.py"))[
+    "__version__"
+]
+
 EXPECTED = {
     "python": {
-        "scope_assessment-0.2.1-py3-none-any.whl",
-        "scope_assessment-0.2.1.tar.gz",
+        f"scope_assessment-{VERSION}-py3-none-any.whl",
+        f"scope_assessment-{VERSION}.tar.gz",
         "runtime-dependencies.cdx.json",
     },
     "windows": {
@@ -51,5 +56,8 @@ def verify(directory: Path, kind: str) -> None:
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]), sys.argv[2])
-    print("Release files and checksums verified")
+    if sys.argv[1:] == ["--version"]:
+        print(VERSION)
+    else:
+        verify(Path(sys.argv[1]), sys.argv[2])
+        print("Release files and checksums verified")

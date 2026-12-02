@@ -1,5 +1,7 @@
 #define MyAppName "SCOPE"
-#define MyAppVersion "0.2.1"
+#ifndef MyAppVersion
+  #error MyAppVersion must be passed from the SCOPE source version
+#endif
 #define MyAppPublisher "CipherGreyLabs"
 #define MyAppExeName "scope-windows-x64.exe"
 #ifndef SourceDir
@@ -35,11 +37,11 @@ CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=no
 AllowNoIcons=yes
-VersionInfoVersion=0.2.1.0
+VersionInfoVersion={#MyAppVersion}.0
 VersionInfoCompany=CipherGreyLabs
 VersionInfoDescription=SCOPE installer
 VersionInfoProductName=SCOPE
-VersionInfoProductVersion=0.2.1
+VersionInfoProductVersion={#MyAppVersion}
 VersionInfoOriginalFileName=SCOPE-Setup-x64.exe
 
 [Languages]
