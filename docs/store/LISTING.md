@@ -21,6 +21,7 @@ are optional.
 - Local, read-only security and privacy checks.
 - Dashboard with evidence, execution status and redaction controls.
 - Redacted JSON export and local baseline comparison.
+- Console access through the `scope-msix-cli.exe` alias.
 
 **Category** Utilities & tools
 

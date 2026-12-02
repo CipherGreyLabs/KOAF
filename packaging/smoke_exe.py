@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
-exe = str(Path(sys.argv[1]).resolve())
+exe = str(Path(sys.argv[1]).absolute())
 if "--windows-binary" in sys.argv:
     import pefile
 
@@ -91,7 +91,7 @@ try:
     ):
         with opener.open(url + resource, timeout=10) as response:
             assert response.status == 200 and marker in response.read(8_000_000)
-    print("Packaged Windows CLI and dashboard passed")
+    print("Packaged CLI and dashboard passed")
 finally:
     if process.poll() is None:
         if os.name == "nt":

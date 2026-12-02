@@ -23,16 +23,18 @@ $pythonPath = (Resolve-Path -LiteralPath $Python).Path
 $packagePath = (Resolve-Path -LiteralPath $Package).Path
 $upgradePath = (Resolve-Path -LiteralPath $Upgrade).Path
 $evidencePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Evidence)
+$installedCli = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/scope-msix-cli.exe'
 if (Get-AppxPackage -Name $scope) { throw 'The test package must be absent before testing.' }
+if (Get-Item -LiteralPath $installedCli -Force -ErrorAction SilentlyContinue) {
+    throw 'The SCOPE MSIX console alias must be absent before testing.'
+}
 
 Push-Location -LiteralPath $repo
 try {
     Add-AppxPackage -Path $packagePath
     $initial = Get-AppxPackage -Name $scope
     if (-not $initial) { throw 'Package registration missing after install.' }
-    $cliRelative = 'CLI/scope-cli-x64.exe'
-    $installedCli = Join-Path $initial.InstallLocation $cliRelative
-    & $pythonPath packaging/smoke_exe.py $installedCli --windows-binary
+    & $pythonPath packaging/smoke_exe.py $installedCli
     $native = & $pythonPath -m koaf --audit --json --redact | ConvertFrom-Json
     $packaged = & $installedCli --audit --json --redact | ConvertFrom-Json
     foreach ($control in @('NET-001','DNS-001','WIN-001','WIN-004')) {
@@ -52,7 +54,6 @@ try {
         $upgraded.PackageFamilyName -ne $initial.PackageFamilyName) {
         throw 'Package did not upgrade under the same identity.'
     }
-    $installedCli = Join-Path $upgraded.InstallLocation $cliRelative
     $version = & $pythonPath -m koaf --version
     if ((& $installedCli --version) -ne $version) { throw 'The upgraded CLI did not start.' }
 }
@@ -65,6 +66,9 @@ finally {
     }
 }
 if (Get-AppxPackage -Name $scope) { throw 'Package registration remains after uninstall.' }
+if (Get-Item -LiteralPath $installedCli -Force -ErrorAction SilentlyContinue) {
+    throw 'The SCOPE MSIX console alias remains after uninstall.'
+}
 [void](New-Item -ItemType Directory -Force -Path (Split-Path -Parent $evidencePath))
 [ordered]@{
     commit = (git -C $repo rev-parse HEAD)
