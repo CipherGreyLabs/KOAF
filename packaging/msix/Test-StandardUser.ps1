@@ -16,12 +16,19 @@ if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
     throw 'The packaged collector test requires a standard user.'
 }
 $identity = 'CipherGreyLabs.SCOPE.Test'
-$alias = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft/WindowsApps/scope-msix-cli.exe'
+Write-Output 'SCOPE_STAGE_TOKEN'
 try {
     Write-Output 'SCOPE_STAGE_INSTALL'
     Add-AppxPackage -Path $Package
     if (-not (Get-AppxPackage -Name $identity)) { throw 'Registration was not found.' }
     Write-Output 'SCOPE_STAGE_VERSION'
+    $local = [Environment]::GetFolderPath('LocalApplicationData', 'Create')
+    if (-not $local) {
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $profile = (Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" -Name ProfileImagePath).ProfileImagePath
+        $local = Join-Path ([Environment]::ExpandEnvironmentVariables($profile)) 'AppData/Local'
+    }
+    $alias = Join-Path $local 'Microsoft/WindowsApps/scope-msix-cli.exe'
     $installedVersion = & $alias --version
     if ($LASTEXITCODE -ne 0 -or $installedVersion -ne $Version) { throw 'Installed version mismatch.' }
     Write-Output 'SCOPE_STAGE_AUDIT'
