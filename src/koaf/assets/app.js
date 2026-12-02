@@ -337,7 +337,11 @@ document.getElementById("baselineInput").addEventListener("change", async (event
       throw new Error("Report platform or audit scope differs.");
     }
     const values = controlStates(report.findings);
-    if (!values.size) throw new Error("No recognized control states in the report.");
+    const current = controlStates(state.report.findings);
+    if (!values.size || values.size !== current.size ||
+        [...values.keys()].some(id => !current.has(id))) {
+      throw new Error("Report control catalog differs.");
+    }
     state.baseline = values;
     renderBaseline();
   } catch (error) {

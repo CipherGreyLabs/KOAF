@@ -175,6 +175,19 @@ def main() -> None:
             expect(desktop.locator("#baselineStatus")).to_have_text(
                 "Could not import a valid redacted SCOPE report."
             )
+            for replacement in (None, "NET-999"):
+                catalog = json.loads(raw_report)
+                if replacement is None:
+                    catalog["findings"].pop(0)
+                else:
+                    catalog["findings"][0]["control_id"] = replacement
+                desktop.locator("#baselineInput").set_input_files({
+                    "name": "catalog.json", "mimeType": "application/json",
+                    "buffer": json.dumps(catalog).encode("utf-8"),
+                })
+                expect(desktop.locator("#baselineStatus")).to_have_text(
+                    "Could not import a valid redacted SCOPE report."
+                )
             duplicate = json.loads(raw_report)
             duplicate["findings"].append(duplicate["findings"][0])
             desktop.locator("#baselineInput").set_input_files({
