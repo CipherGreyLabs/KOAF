@@ -73,7 +73,12 @@ jobs:
               $code = $LASTEXITCODE
               $PSNativeCommandUseErrorActionPreference = $true
               $result = [ordered]@{ status = 'FAIL'; exit_code = $code; report_generated = (Test-Path -LiteralPath $report) }
-              if ($code -eq 0 -and $result.report_generated) { $result.status = 'PASS' }
+              if ($result.report_generated) {
+                [xml]$certification = Get-Content -LiteralPath $report -Raw
+                $overall = $certification.DocumentElement.GetAttribute('OVERALL_RESULT')
+                $partial = $certification.DocumentElement.GetAttribute('PARTIAL_RUN')
+                if ($code -eq 0 -and $overall -eq 'PASS' -and $partial -ne 'TRUE') { $result.status = 'PASS' }
+              }
             }
             $result | ConvertTo-Json | Set-Content -LiteralPath artifacts/msix/wack-summary.json -Encoding utf8
             if ($result.status -eq 'FAIL') { throw 'Windows App Certification Kit did not pass.' }

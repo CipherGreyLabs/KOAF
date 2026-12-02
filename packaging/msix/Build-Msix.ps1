@@ -59,7 +59,8 @@ try {
         $options = @(
             '--clean', '--noconfirm', '--onedir', $target.Mode, '--noupx', '--name', $target.Name,
             '--version-file', $resource, '--icon', (Join-Path $repo 'packaging/scope.ico'),
-            '--collect-data', 'koaf', '--workpath', (Join-Path $work.FullName 'build'),
+            '--paths', (Join-Path $repo 'src'), '--collect-data', 'koaf',
+            '--workpath', (Join-Path $work.FullName 'build'),
             '--specpath', $work.FullName, '--distpath', $work.FullName,
             (Join-Path $repo "packaging/$($target.Entry)")
         )
