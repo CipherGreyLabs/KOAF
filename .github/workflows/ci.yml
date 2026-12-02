@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -35,8 +35,9 @@ jobs:
 
       - name: Install package with development dependencies
         run: |
-          python -m pip install --upgrade pip setuptools wheel
-          python -m pip install -e .[dev]
+          python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/dev-requirements.lock -r packaging/build-requirements.lock
+          python -m pip install --no-deps --no-build-isolation -e .[dev]
+          python -m pip check
 
       - name: Compile Python files
         run: python -m compileall src/koaf
@@ -80,7 +81,8 @@ jobs:
         if: matrix.python-version == '3.13'
         run: |
           python -m venv "$RUNNER_TEMP/scope-wheel"
-          "$RUNNER_TEMP/scope-wheel/bin/python" -m pip install dist/*.whl
+          "$RUNNER_TEMP/scope-wheel/bin/python" -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/runtime-requirements.lock
+          "$RUNNER_TEMP/scope-wheel/bin/python" -m pip install --no-deps dist/*.whl
           "$RUNNER_TEMP/scope-wheel/bin/scope" --version
           "$RUNNER_TEMP/scope-wheel/bin/scope" --audit --json --redact > "$RUNNER_TEMP/scope-report.json"
           "$RUNNER_TEMP/scope-wheel/bin/python" -c "import json, os; from pathlib import Path; r=json.loads((Path(os.environ['RUNNER_TEMP'])/'scope-report.json').read_text()); assert r['tool']=='SCOPE' and r['redacted'] and r['schema_version']=='1.0'; assert r['assessment']['total_controls']>0"
@@ -88,7 +90,7 @@ jobs:
       - name: Audit Python dependencies
         # Audit only this project's dependency graph. Auditing the complete
         # runner environment can report unrelated preinstalled packages.
-        run: python -m pip_audit . --progress-spinner off
+        run: python -m pip_audit -r packaging/runtime-requirements.txt --no-deps --progress-spinner off
 
       - name: Run static security analysis
         if: ${{ always() }}
@@ -116,9 +118,9 @@ jobs:
 
       - name: Install SCOPE and browser testing tools
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e .
-          python -m pip install "playwright>=1.50,<2"
+          python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/browser-requirements.lock -r packaging/runtime-requirements.lock -r packaging/build-requirements.lock
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m pip check
           python -m playwright install --with-deps ${{ matrix.browser }}
 
       - name: Verify real browser interactions and screenshot layouts
@@ -147,7 +149,9 @@ jobs:
           python-version: "3.13"
       - name: Install and test
         run: |
-          python -m pip install -e ".[dev]"
+          python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/dev-requirements.lock -r packaging/build-requirements.lock
+          python -m pip install --no-deps --no-build-isolation -e ".[dev]"
+          python -m pip check
           python -m pytest --cov=koaf --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=72
       - name: Save Windows coverage report
         if: always()
@@ -173,7 +177,7 @@ jobs:
           if (-not ($report.findings | Where-Object { $_.control_id -eq "LNX-001" -and $_.execution -eq "NOT_APPLICABLE" })) { exit 1 }
       - name: Verify installable wheel
         run: |
-          python -m pip wheel --no-deps . --wheel-dir dist
+          python -m pip wheel --no-deps --no-build-isolation . --wheel-dir dist
           python -c "from pathlib import Path; from zipfile import ZipFile; p=next(Path('dist').glob('scope_assessment-*.whl')); assert 'koaf/assets/index.html' in ZipFile(p).namelist()"
 
   kali-smoke:
@@ -216,9 +220,10 @@ jobs:
           # Rebuild the release wheel from the same sdist in a fresh directory.
           REBUILD=$(mktemp -d)
           trap 'rm -rf -- "$REBUILD"' EXIT
-          tar -xzf release-python/scope_assessment-0.2.1.tar.gz -C "$REBUILD"
-          .build-venv/bin/python -m build --wheel --no-isolation --outdir "$REBUILD/wheel" "$REBUILD/scope_assessment-0.2.1"
-          cmp release-python/scope_assessment-0.2.1-py3-none-any.whl "$REBUILD/wheel/scope_assessment-0.2.1-py3-none-any.whl"
+          DIST="scope_assessment-$(python packaging/verify_release.py --version)"
+          tar -xzf "release-python/$DIST.tar.gz" -C "$REBUILD"
+          .build-venv/bin/python -m build --wheel --no-isolation --outdir "$REBUILD/wheel" "$REBUILD/$DIST"
+          cmp "release-python/$DIST-py3-none-any.whl" "$REBUILD/wheel/$DIST-py3-none-any.whl"
           echo "Release wheel matches a clean rebuild from the source distribution."
       - name: Fetch dependency audit SBOM
         env:
@@ -240,7 +245,8 @@ jobs:
           name: scope-python
           path: release-python/
           if-no-files-found: error
-          retention-days: 14
+          overwrite: true
+          retention-days: 90
 
   package-windows:
     name: Windows distributions
@@ -278,11 +284,12 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $gui = (Get-Item release-windows/scope-windows-x64.exe).VersionInfo
           $cli = (Get-Item release-windows/scope-cli-x64.exe).VersionInfo
+          $version = python packaging/verify_release.py --version
           if ($gui.ProductName -cne 'SCOPE' -or $gui.CompanyName -cne 'CipherGreyLabs' -or
-              $gui.FileVersion -cne '0.2.1' -or $gui.ProductVersion -cne '0.2.1' -or
+              $gui.FileVersion -cne $version -or $gui.ProductVersion -cne $version -or
               $gui.OriginalFilename -cne 'scope-windows-x64.exe' -or
               $cli.ProductName -cne 'SCOPE' -or $cli.CompanyName -cne 'CipherGreyLabs' -or
-              $cli.FileVersion -cne '0.2.1' -or $cli.ProductVersion -cne '0.2.1' -or
+              $cli.FileVersion -cne $version -or $cli.ProductVersion -cne $version -or
               $cli.OriginalFilename -cne 'scope-cli-x64.exe') {
             throw 'Windows executable version resource does not match the release'
           }
@@ -301,15 +308,15 @@ jobs:
           if ($innoProcess.ExitCode -ne 0) {
             throw 'Inno Setup installation failed'
           }
-          & (Join-Path $innoDir 'ISCC.exe') packaging/inno/SCOPE.iss
+          & (Join-Path $innoDir 'ISCC.exe') "/DMyAppVersion=$version" packaging/inno/SCOPE.iss
           if ($LASTEXITCODE -ne 0) {
             throw 'SCOPE installer build failed'
           }
           $setup = (Get-Item release-windows/SCOPE-Setup-x64.exe).VersionInfo
           if ($setup.ProductName.Trim() -cne 'SCOPE' -or
               $setup.CompanyName.Trim() -cne 'CipherGreyLabs' -or
-              $setup.FileVersion.Trim() -cne '0.2.1.0' -or
-              $setup.ProductVersion.Trim() -cne '0.2.1' -or
+              $setup.FileVersion.Trim() -cne "$version.0" -or
+              $setup.ProductVersion.Trim() -cne $version -or
               $setup.OriginalFilename.Trim() -cne 'SCOPE-Setup-x64.exe') {
             throw 'Windows installer version resource does not match the release'
           }
@@ -323,7 +330,8 @@ jobs:
           name: scope-windows
           path: release-windows/
           if-no-files-found: error
-          retention-days: 14
+          overwrite: true
+          retention-days: 90
 
   secrets:
     name: Tracked source and Git history secret scan
@@ -383,7 +391,7 @@ jobs:
       - name: Verify lock coverage and audit pinned dependencies
         run: |
           python packaging/verify_locks.py
-          python -m pip install "pip-audit==2.10.1"
+          python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/dev-requirements.lock
           mkdir -p artifacts/sbom
           python -m pip_audit -r packaging/runtime-requirements.txt --no-deps --format cyclonedx-json -o artifacts/sbom/runtime-dependencies.cdx.json
           python -m pip_audit -r packaging/windows-requirements.txt --no-deps --progress-spinner off
@@ -392,7 +400,8 @@ jobs:
           name: scope-dependency-sbom
           path: artifacts/sbom/runtime-dependencies.cdx.json
           if-no-files-found: error
-          retention-days: 7
+          overwrite: true
+          retention-days: 90
 
   provenance:
     name: Attest tested release artifacts
@@ -456,3 +465,39 @@ jobs:
               --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
           done
           echo "All nine exact-commit release files verified."
+
+  qualify-python:
+    name: Qualify exact main Python artifacts
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1234240077'
+    needs: [verify-provenance]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: "3.13"
+      - name: Install and exercise the verified wheel and source distribution
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name scope-python --dir release-python
+          python packaging/qualify_python.py release-python qualification/python.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scope-python-qualification-${{ runner.os }}
+          path: qualification/python.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90

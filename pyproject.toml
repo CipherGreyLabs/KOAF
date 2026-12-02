@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scope-assessment"
-version = "0.2.1"
+dynamic = ["version"]
 description = "SCOPE: cross-platform security configuration and privacy assessment"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -52,6 +52,9 @@ koaf = "koaf.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = {attr = "koaf.__version__"}
 
 [tool.setuptools.package-data]
 koaf = ["assets/*.html", "assets/*.css", "assets/*.js", "assets/*.json", "assets/*.png", "assets/*.ico"]

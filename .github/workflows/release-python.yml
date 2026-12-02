@@ -84,6 +84,9 @@ jobs:
       TARGET: ${{ github.sha }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: verified-python
@@ -91,11 +94,12 @@ jobs:
       - name: Create and verify the Python-only prerelease
         run: |
           set -euo pipefail
-          tag=python-v0.2.1
+          version=$(python3 packaging/verify_release.py --version)
+          tag="python-v$version"
           test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq length)" = 0
           gh release create "$tag" --target "$TARGET" --draft --prerelease \
-            --title "SCOPE v0.2.1 — Python Preview" \
-            --notes "Python distributions for Windows and Linux with Python 3.10 or later. This preview contains no standalone Windows binaries. Verify the wheel against SHA256SUMS, then install it in a virtual environment with python -m pip install scope_assessment-0.2.1-py3-none-any.whl." \
+            --title "SCOPE v$version — Python Preview" \
+            --notes-file "docs/RELEASE_NOTES_PYTHON_$version.md" \
             release-python/*
           gh release download "$tag" --dir downloaded
           diff -qr release-python downloaded
