@@ -83,6 +83,68 @@ def _stop_server(server: DashboardServer, thread: threading.Thread) -> None:
     thread.join(timeout=5)
 
 
+def _check_session_cleanup(browser, live_server: DashboardServer) -> None:
+    expiry, expiry_thread = _start_server()
+    shutdown, shutdown_thread = _start_server()
+    stopped = False
+    try:
+        page = browser.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(expiry.dashboard_url)
+        expect(page.locator("#findingCount")).to_have_text("(6)")
+        page.locator("#revealButton").click()
+        expect(page.get_by_text("203.0.113.44", exact=True)).to_be_visible()
+        page.reload()
+        expect(page.locator("#findingCount")).to_have_text("(6)")
+        expect(page.get_by_text("203.0.113.44", exact=True)).to_have_count(0)
+        baseline = page.evaluate("JSON.stringify(state.report)")
+        page.locator("#baselineInput").set_input_files({
+            "name": "baseline.json", "mimeType": "application/json", "buffer": baseline.encode(),
+        })
+        expect(page.locator("#baselineStatus")).to_contain_text("0 control-state changes")
+        expiry._expires_at = time.monotonic() + 1
+        # Capture the still-valid reveal response, then delay processing until after expiry.
+        page.evaluate("""() => {
+            const original = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await original(...args);
+                if (String(args[0]).endsWith('api/report?redact=0')) {
+                    await new Promise(resolve => setTimeout(resolve, 6000));
+                }
+                return response;
+            };
+        }""")
+        page.locator("#revealButton").click()
+        expect(page.locator("body")).to_contain_text("SCOPE session ended.", timeout=10000)
+        page.wait_for_function("() => state.report === null && state.baseline === null")
+        expect(page.get_by_text("203.0.113.44", exact=True)).to_have_count(0)
+        assert page.reload().status == 403
+        assert page.request.get(expiry.dashboard_url + "api/report").status == 403
+
+        page.goto(shutdown.dashboard_url)
+        expect(page.locator("#findingCount")).to_have_text("(6)")
+        page.locator("#revealButton").click()
+        expect(page.get_by_text("203.0.113.44", exact=True)).to_be_visible()
+        _stop_server(shutdown, shutdown_thread)
+        stopped = True
+        expect(page.locator("body")).to_contain_text("SCOPE session ended.", timeout=11000)
+        expect(page.get_by_text("203.0.113.44", exact=True)).to_have_count(0)
+
+        page.goto(live_server.dashboard_url)
+        expect(page.locator("#privacyState")).to_have_text("Sensitive values hidden")
+        expect(page.locator("#baselineStatus")).to_have_text("No baseline selected.")
+        assert page.request.get(
+            live_server.dashboard_url + "../" + expiry.session_token + "/api/report"
+        ).status == 404
+        assert not errors, errors
+        page.close()
+    finally:
+        _stop_server(expiry, expiry_thread)
+        if not stopped:
+            _stop_server(shutdown, shutdown_thread)
+
+
 def main() -> None:
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     server, thread = _start_server()
@@ -175,6 +237,27 @@ def main() -> None:
             expect(desktop.locator("#baselineStatus")).to_have_text(
                 "Could not import a valid redacted SCOPE report."
             )
+            invalid["findings"][0].update(outcome="PASS", execution="SKIPPED")
+            desktop.locator("#baselineInput").set_input_files({
+                "name": "inconsistent.json", "mimeType": "application/json",
+                "buffer": json.dumps(invalid).encode("utf-8"),
+            })
+            expect(desktop.locator("#baselineStatus")).to_have_text(
+                "Could not import a valid redacted SCOPE report."
+            )
+            for replacement in (None, "NET-999"):
+                catalog = json.loads(raw_report)
+                if replacement is None:
+                    catalog["findings"].pop(0)
+                else:
+                    catalog["findings"][0]["control_id"] = replacement
+                desktop.locator("#baselineInput").set_input_files({
+                    "name": "catalog.json", "mimeType": "application/json",
+                    "buffer": json.dumps(catalog).encode("utf-8"),
+                })
+                expect(desktop.locator("#baselineStatus")).to_have_text(
+                    "Could not import a valid redacted SCOPE report."
+                )
             duplicate = json.loads(raw_report)
             duplicate["findings"].append(duplicate["findings"][0])
             desktop.locator("#baselineInput").set_input_files({
@@ -233,6 +316,7 @@ def main() -> None:
 
             assert not errors, f"JavaScript exceptions: {errors}"
             assert not outbound, f"Outbound browser requests: {outbound}"
+            _check_session_cleanup(browser, server)
             browser.close()
             print("BROWSER E2E PASSED: desktop, mobile, filtering, search, redaction,")
             print("JSON export, strict redaction lock, zero JS exceptions/outbound requests.")

@@ -7,7 +7,7 @@ from collections import deque
 from collections.abc import Callable
 
 from koaf.assessment import effective_outcome
-from koaf.controls import CATALOG
+from koaf.controls import CATALOG, resolve_observations
 from koaf.models import Finding
 from koaf.report import build_report
 
@@ -19,8 +19,8 @@ _IDS = {control.id for group in CATALOG.values() for control in group}
 def _snapshot(findings: list[Finding]) -> dict[str, tuple[str, str, str]]:
     """Retain control states, never status text, evidence or identifiers."""
     result = {}
-    for item in findings:
-        if item.control_id in _IDS and item.control_id not in result:
+    for item in resolve_observations(findings):
+        if item.control_id in _IDS:
             result[item.control_id] = (
                 effective_outcome(item).value, item.severity.value, item.execution.value,
             )
@@ -61,7 +61,9 @@ class AuditSession:
         self._remember()
 
     def _protect(self, items: list[Finding]) -> list[Finding]:
-        return [item.redacted() if self._locked else item for item in items]
+        return [
+            item.redacted() if self._locked else item for item in resolve_observations(items)
+        ]
 
     def _remember(self) -> None:
         report = build_report(self._findings, [], redact=True)

@@ -30,3 +30,13 @@ def test_invalid_resolver_entries_are_reported(tmp_path, monkeypatch):
     findings = dns.check_dns()
     assert findings[0].outcome == CheckOutcome.REVIEW
     assert findings[1].execution == ExecutionState.SKIPPED
+
+
+def test_partial_resolver_config_cannot_rule_out_a_stub(tmp_path, monkeypatch):
+    config = tmp_path / "resolv.conf"
+    config.write_text("nameserver 192.0.2.53\nnameserver invalid\n", encoding="utf-8")
+    monkeypatch.setattr(dns, "Path", lambda _: config)
+    _, stub = dns.check_dns()
+    assert stub.selected
+    assert stub.execution == ExecutionState.SKIPPED
+    assert stub.outcome == CheckOutcome.UNKNOWN

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 
+from koaf.controls import resolve_observations
 from koaf.models import CheckOutcome, ExecutionState, Finding
 
 _OUTCOMES = tuple(CheckOutcome)
@@ -11,17 +12,12 @@ _OUTCOMES = tuple(CheckOutcome)
 
 def primary_controls(findings: list[Finding]) -> list[Finding]:
     """Return applicable controls, excluding diagnostic and correlation rows."""
-    seen: set[str] = set()
     result = []
-    for finding in findings:
+    for finding in resolve_observations(findings):
         if finding.category in {"Summary", "Correlation", "Engine"}:
             continue
         if finding.execution == ExecutionState.NOT_APPLICABLE:
             continue
-        if finding.control_id:
-            if finding.control_id in seen:
-                continue
-            seen.add(finding.control_id)
         result.append(finding)
     return result
 
@@ -36,8 +32,7 @@ def summarize_coverage(findings: list[Finding]) -> dict:
     """Describe coverage of reported checks, without an invented anonymity score."""
     controls = primary_controls(findings)
     counts = Counter(effective_outcome(f) for f in controls)
-    registered = {f.control_id: f for f in reversed(findings) if f.control_id}
-    execution = Counter(f.execution for f in registered.values())
+    execution = Counter(f.execution for f in resolve_observations(findings) if f.control_id)
     category_totals: dict[str, Counter] = {}
     for finding in controls:
         category_totals.setdefault(finding.category, Counter())[effective_outcome(finding)] += 1

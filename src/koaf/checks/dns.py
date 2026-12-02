@@ -52,12 +52,13 @@ def check_dns() -> list[Finding]:
         outcome=CheckOutcome.REVIEW if invalid or not resolvers else CheckOutcome.INFO,
     )]
     if not any(address.is_loopback for address in resolvers):
+        complete = bool(resolvers) and not invalid
         findings.append(Finding(
             "DNS", "Local DNS stub resolver",
-            "No loopback resolver configured" if resolvers else "Resolver status unknown",
-            Severity.INFO, "Upstream stub inspection is not applicable without a loopback entry.",
+            "No loopback resolver configured" if complete else "Resolver status unknown",
+            Severity.INFO, "Upstream stub inspection requires a valid loopback resolver.",
             control_id="DNS-002", outcome=CheckOutcome.UNKNOWN,
-            execution=ExecutionState.NOT_APPLICABLE if resolvers else ExecutionState.SKIPPED,
+            execution=ExecutionState.NOT_APPLICABLE if complete else ExecutionState.SKIPPED,
         ))
         return findings
 

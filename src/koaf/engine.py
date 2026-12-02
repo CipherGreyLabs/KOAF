@@ -83,7 +83,8 @@ class AuditEngine:
         def control(cid: str, legacy_title: str) -> Finding | None:
             return next((
                 f for f in findings
-                if f.control_id == cid or (not f.control_id and f.title == legacy_title)
+                if (f.control_id == cid or (not f.control_id and f.title == legacy_title))
+                and f.execution == ExecutionState.COMPLETED and f.selected
             ), None)
 
         vpn = control("NET-001", "Local VPN interface inside Kali")
@@ -177,7 +178,7 @@ class AuditEngine:
                 )
             )
 
-        if external and external.status == "Skipped by user":
+        if any(f.control_id == "EXT-001" and not f.selected for f in findings):
             alerts.append(
                 Finding(
                     category="Correlation",
