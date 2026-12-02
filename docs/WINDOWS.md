@@ -18,3 +18,5 @@ The release also includes a Python 3.10+ wheel. Verify it against `SHA256SUMS-py
 ## Upcoming v0.2.1
 
 The upcoming portable launcher opens the dashboard on double-click and shows startup progress and recovery options. The per-user installer adds a Start Menu shortcut, offers an optional desktop shortcut, and supports removal through Windows Settings. The separate console executable supports automation. These builds are release candidates. Public downloads require [trusted signing](CODE_SIGNING.md) and release qualification.
+
+The [Microsoft Store candidate](store/PACKAGING.md) uses MSIX and has separate installation, identity and certification requirements.

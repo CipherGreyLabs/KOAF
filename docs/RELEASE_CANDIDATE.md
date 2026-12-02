@@ -49,6 +49,7 @@ collide. Their content must remain unchanged.
   The Python preview uses `release-python.yml`. It verifies the exact
   successful main build and its attestations, creates a draft, checks the
   uploaded bytes and then publishes a prerelease if publication was enabled.
+  Supply the successful main CI run ID shown in its Actions URL.
 
 For v0.2.1 publication, require trusted timestamped Authenticode on the exact
 tested and attested desktop executable, console client and installer. Record

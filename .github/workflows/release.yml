@@ -3,6 +3,10 @@ name: Publish SCOPE release
 on:
   workflow_dispatch:
     inputs:
+      run_id:
+        description: ID of the successful CI push run for this exact main commit
+        type: string
+        required: true
       version:
         description: Confirm the source version prefixed with v
         required: true
@@ -31,6 +35,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ inputs.version }}
       TARGET: ${{ github.sha }}
+      RUN_ID: ${{ inputs.run_id }}
       SIGNER_THUMBPRINT: ${{ vars.SCOPE_WINDOWS_SIGNER_THUMBPRINT }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -41,8 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$VERSION" = "v$(python packaging/verify_release.py --version)"
-          RUN_ID=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId,headSha,conclusion --jq '.[0].databaseId // empty')
-          test -n "$RUN_ID"
+          python packaging/verify_release_run.py "$GH_REPO" "$TARGET" "$RUN_ID"
           gh run download "$RUN_ID" --name scope-python --dir release-python
           gh run download "$RUN_ID" --name scope-windows --dir release-windows
           python packaging/verify_release.py release-python python
