@@ -1,0 +1,102 @@
+name: Publish Python preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified Python-only prerelease
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scope-python-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository_id == '1234240077' && github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: ${{ github.sha }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: "3.13"
+      - name: Verify the exact tested Python build
+        run: |
+          set -euo pipefail
+          run=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run"
+          gh run download "$run" --name scope-python --dir release-python
+          python packaging/verify_release.py release-python python
+          for file in release-python/*; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" \
+              --source-ref refs/heads/main --source-digest "$TARGET" --deny-self-hosted-runners
+          done
+      - name: Test clean installation of the release wheel
+        run: |
+          set -euo pipefail
+          python -m venv verify-venv
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            bin=verify-venv/Scripts
+          else
+            bin=verify-venv/bin
+          fi
+          "$bin/python" -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/runtime-requirements.lock
+          "$bin/python" -m pip install --no-deps release-python/*.whl
+          "$bin/python" -m pip check
+          cli="$bin/scope"
+          if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.exe"; fi
+          python packaging/smoke_exe.py "$cli"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: runner.os == 'Linux'
+        with:
+          name: verified-python
+          path: release-python/
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: ${{ github.sha }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-python
+          path: release-python
+      - name: Create and verify the Python-only prerelease
+        run: |
+          set -euo pipefail
+          tag=python-v0.2.1
+          test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq length)" = 0
+          gh release create "$tag" --target "$TARGET" --draft --prerelease \
+            --title "SCOPE v0.2.1 — Python Preview" \
+            --notes "Python distributions for Windows and Linux with Python 3.10 or later. This preview contains no standalone Windows binaries. Verify the wheel against SHA256SUMS, then install it in a virtual environment with python -m pip install scope_assessment-0.2.1-py3-none-any.whl." \
+            release-python/*
+          gh release download "$tag" --dir downloaded
+          diff -qr release-python downloaded
+          gh release edit "$tag" --draft=false

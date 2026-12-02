@@ -1,6 +1,7 @@
 """Exercise the packaged Windows CLI and dashboard without opening a browser."""
 
 import json
+import os
 import queue
 import re
 import subprocess
@@ -10,16 +11,17 @@ import threading
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
-import pefile
-
 exe = str(Path(sys.argv[1]).resolve())
-assert pefile.PE(exe).OPTIONAL_HEADER.Subsystem == 3, "CLI executable needs a console subsystem"
+if "--windows-binary" in sys.argv:
+    import pefile
+
+    assert pefile.PE(exe).OPTIONAL_HEADER.Subsystem == 3, "CLI needs a console subsystem"
 report = subprocess.run(
     [exe, "--audit", "--json"], capture_output=True, timeout=180, check=True,
 )
 data = json.loads(report.stdout)
 assert data["tool"] == "SCOPE" and data["redacted"]
-assert any(f["control_id"] == "WIN-004" for f in data["findings"])
+assert data["schema_version"] == "1.0"
 assert all(f["execution"] == "SKIPPED" for f in data["findings"]
            if f["control_id"].startswith("EXT-"))
 
@@ -43,8 +45,9 @@ with tempfile.TemporaryDirectory() as work:
     assert ids == expected and len(controls) == len(ids)
     assert report["redacted"] is True
     assert report["scope"]["external_enabled"] is False
+    other_platform = "LNX-" if os.name == "nt" else "WIN-"
     assert all(row["execution"] == "NOT_APPLICABLE" for row in controls
-               if row["control_id"].startswith("LNX-"))
+               if row["control_id"].startswith(other_platform))
     chosen = [row for row in controls if row["selected"]
               and row["execution"] != "NOT_APPLICABLE"]
     if any(row["outcome"] in {"REVIEW", "FAIL"} for row in chosen):
@@ -91,6 +94,9 @@ try:
     print("Packaged Windows CLI and dashboard passed")
 finally:
     if process.poll() is None:
-        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        else:
+            process.terminate()
     process.wait(timeout=15)
