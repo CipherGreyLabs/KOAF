@@ -15,7 +15,7 @@ jobs:
     name: Independently verify main artifacts
     if: github.repository_id == '1234240077' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.id == github.repository_id)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -31,7 +31,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$TARGET"
           # A new PR can arrive while the exact base build is still running.
           RUN_ID=""
-          for attempt in $(seq 1 60); do
+          for attempt in $(seq 1 90); do
             RUN_ID=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId,headSha,conclusion --jq '.[0].databaseId // empty')
             if [ -n "$RUN_ID" ]; then
               break
@@ -43,7 +43,7 @@ jobs:
                 exit 1
                 ;;
             esac
-            sleep 5
+            sleep 10
           done
           if [ -z "$RUN_ID" ]; then
             echo "No successful CI run for the exact base commit within the deadline."
