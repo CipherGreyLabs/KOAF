@@ -17,9 +17,12 @@ if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 $identity = 'CipherGreyLabs.SCOPE.Test'
 $alias = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft/WindowsApps/scope-msix-cli.exe'
 try {
+    Write-Output 'SCOPE_STAGE_INSTALL'
     Add-AppxPackage -Path $Package
     if (-not (Get-AppxPackage -Name $identity)) { throw 'Registration was not found.' }
+    Write-Output 'SCOPE_STAGE_VERSION'
     if ((& $alias --version) -ne $Version) { throw 'Installed version mismatch.' }
+    Write-Output 'SCOPE_STAGE_AUDIT'
     $report = & $alias --audit --json --redact | ConvertFrom-Json
     if ($report.redacted -ne $true -or $report.scope.external_enabled -ne $false) {
         throw 'Unexpected report scope or redaction.'
@@ -28,11 +31,12 @@ try {
         $rows = @($report.findings | Where-Object control_id -eq $id)
         if ($rows.Count -ne 1 -or $rows[0].execution -ne 'COMPLETED' -or
             $rows[0].outcome -eq 'UNKNOWN') {
-            throw "Standard-user PowerShell observation unavailable for $id"
+            throw "SCOPE_CONTROL_$id"
         }
     }
 }
 finally {
+    Write-Output 'SCOPE_STAGE_REMOVE'
     Get-AppxPackage -Name $identity | Remove-AppxPackage
 }
 if (Get-AppxPackage -Name $identity) { throw 'Registration remained after removal.' }

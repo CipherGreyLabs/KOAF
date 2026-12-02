@@ -61,7 +61,6 @@ jobs:
               & $signtool sign /fd SHA256 /sha1 $signer.Thumbprint $package
               & $signtool verify /pa $package
             }
-            packaging/msix/Invoke-HostedStandardUserTest.ps1 -Package $appx -Evidence artifacts/msix/standard-user-tests.json
             packaging/msix/Test-Msix.ps1 -Package $appx -Upgrade $upgrade -Python .build-venv/Scripts/python.exe -Evidence artifacts/msix/installed-tests.json
             $kit = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/App Certification Kit/appcert.exe'
             $interactive = (Get-Process -Id $PID).SessionId -gt 0 -and [Environment]::UserInteractive
@@ -115,6 +114,7 @@ jobs:
             $result | ConvertTo-Json | Set-Content -LiteralPath artifacts/msix/wack-summary.json -Encoding utf8
             if ($result.status -eq 'FAIL') { throw 'Windows App Certification Kit did not pass.' }
             if ($result.status -eq 'PASS_WITH_WARNINGS') { Write-Warning 'WACK completed with advisory findings. Review them before Store submission.' }
+            packaging/msix/Invoke-HostedStandardUserTest.ps1 -Package $appx -Evidence artifacts/msix/standard-user-tests.json
           }
           finally {
             Get-Item -LiteralPath "Cert:/LocalMachine/TrustedPeople/$($signer.Thumbprint)" -ErrorAction SilentlyContinue | Remove-Item

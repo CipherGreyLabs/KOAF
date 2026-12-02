@@ -45,9 +45,10 @@ try {
         $run.Kill($true)
         throw 'The standard-user MSIX test reached its time limit.'
     }
-    if ($run.ExitCode -ne 0 -or (Get-Content -LiteralPath $stdout -Raw).Trim() -ne 'STANDARD_USER_PASS') {
-        $failure = (Get-Content -LiteralPath $stderr -Raw | Select-String -Pattern '0x[0-9A-Fa-f]{8}' -AllMatches).Matches.Value | Sort-Object -Unique
-        throw "The standard-user MSIX test did not pass (exit $($run.ExitCode), codes $failure)."
+    $stages = @(Get-Content -LiteralPath $stdout | Where-Object { $_ -match '^SCOPE_STAGE_(INSTALL|VERSION|AUDIT|REMOVE)$' })
+    if ($run.ExitCode -ne 0 -or 'STANDARD_USER_PASS' -notin (Get-Content -LiteralPath $stdout)) {
+        $failure = (Get-Content -LiteralPath $stderr -Raw | Select-String -Pattern '0x[0-9A-Fa-f]{8}|SCOPE_CONTROL_(NET-001|DNS-001|WIN-004)' -AllMatches).Matches.Value | Sort-Object -Unique
+        throw "The standard-user MSIX test did not pass (exit $($run.ExitCode), stages $stages, codes $failure)."
     }
     [ordered]@{
         commit = (git -C $repo rev-parse HEAD)
