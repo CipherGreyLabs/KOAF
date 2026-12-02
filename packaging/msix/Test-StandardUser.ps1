@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Write-Output 'SCOPE_STAGE_START'
 $PSNativeCommandUseErrorActionPreference = $true
 if ($PSVersionTable.PSEdition -eq 'Core') {
     Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
@@ -21,9 +22,12 @@ try {
     Add-AppxPackage -Path $Package
     if (-not (Get-AppxPackage -Name $identity)) { throw 'Registration was not found.' }
     Write-Output 'SCOPE_STAGE_VERSION'
-    if ((& $alias --version) -ne $Version) { throw 'Installed version mismatch.' }
+    $installedVersion = & $alias --version
+    if ($LASTEXITCODE -ne 0 -or $installedVersion -ne $Version) { throw 'Installed version mismatch.' }
     Write-Output 'SCOPE_STAGE_AUDIT'
-    $report = & $alias --audit --json --redact | ConvertFrom-Json
+    $json = & $alias --audit --json --redact
+    if ($LASTEXITCODE -ne 0) { throw 'Installed audit failed.' }
+    $report = ($json -join "`n") | ConvertFrom-Json
     if ($report.redacted -ne $true -or $report.scope.external_enabled -ne $false) {
         throw 'Unexpected report scope or redaction.'
     }
