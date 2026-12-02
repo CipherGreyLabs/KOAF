@@ -1,6 +1,7 @@
 """Verify Windows package activation, package identity and dashboard cleanup."""
 
 import ctypes
+import json
 import subprocess
 import sys
 import time
@@ -12,6 +13,7 @@ from smoke_gui import _windows
 
 KERNEL = ctypes.WinDLL("kernel32", use_last_error=True)
 USER = ctypes.WinDLL("user32", use_last_error=True)
+ADVAPI = ctypes.WinDLL("advapi32", use_last_error=True)
 KERNEL.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
 KERNEL.OpenProcess.restype = wintypes.HANDLE
 KERNEL.CloseHandle.argtypes = (wintypes.HANDLE,)
@@ -20,6 +22,13 @@ KERNEL.GetPackageFullName.argtypes = (
     wintypes.HANDLE, ctypes.POINTER(wintypes.UINT), wintypes.LPWSTR,
 )
 USER.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+ADVAPI.OpenProcessToken.argtypes = (
+    wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE),
+)
+ADVAPI.GetTokenInformation.argtypes = (
+    wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+    ctypes.POINTER(wintypes.DWORD),
+)
 
 
 def wait_for(predicate, seconds):
@@ -38,7 +47,7 @@ def dashboard_window():
     )
 
 
-def process_package(pid):
+def process_context(pid):
     process = KERNEL.OpenProcess(0x1000, False, pid)
     if not process:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -47,7 +56,18 @@ def process_package(pid):
         name = ctypes.create_unicode_buffer(size.value)
         if KERNEL.GetPackageFullName(process, ctypes.byref(size), name):
             raise AssertionError("Activated process has no readable package identity")
-        return name.value
+        token = wintypes.HANDLE()
+        if not ADVAPI.OpenProcessToken(process, 0x0008, ctypes.byref(token)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            elevated, returned = wintypes.DWORD(), wintypes.DWORD()
+            if not ADVAPI.GetTokenInformation(
+                token, 20, ctypes.byref(elevated), ctypes.sizeof(elevated), ctypes.byref(returned),
+            ):
+                raise ctypes.WinError(ctypes.get_last_error())
+            return name.value, bool(elevated.value)
+        finally:
+            KERNEL.CloseHandle(token)
     finally:
         KERNEL.CloseHandle(process)
 
@@ -107,7 +127,8 @@ def main(family, full_name, require_browser):
         window = wait_for(dashboard_window, 180)
         pid = wintypes.DWORD()
         USER.GetWindowThreadProcessId(window, ctypes.byref(pid))
-        assert process_package(pid.value) == full_name
+        package, elevated = process_context(pid.value)
+        assert package == full_name
         port = loopback_port(pid.value)
         url = f"http://127.0.0.1:{port}/"
         try:
@@ -131,7 +152,7 @@ def main(family, full_name, require_browser):
         raise AssertionError("Dashboard listener survived shutdown") from error
     except URLError:
         pass
-    print("Installed package activation, identity and dashboard shutdown passed")
+    print(json.dumps({"activated_app_elevated": elevated}))
 
 
 if __name__ == "__main__":

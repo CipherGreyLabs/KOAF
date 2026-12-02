@@ -46,7 +46,12 @@ try {
         }
     }
     $browserOption = if ($RequireBrowser) { @('--require-browser') } else { @() }
-    & $pythonPath packaging/smoke_msix.py $initial.PackageFamilyName $initial.PackageFullName @browserOption
+    $activation = & $pythonPath packaging/smoke_msix.py $initial.PackageFamilyName $initial.PackageFullName @browserOption | ConvertFrom-Json
+    if ($activation.activated_app_elevated -isnot [bool] -or
+        ($RequireStandardUser -and $activation.activated_app_elevated)) {
+        throw 'Package activation did not prove the expected user privilege.'
+    }
+    Write-Output 'Installed package activation, identity and dashboard shutdown passed.'
 
     Add-AppxPackage -Path $upgradePath
     $upgraded = Get-AppxPackage -Name $scope
@@ -76,6 +81,7 @@ if (Get-Item -LiteralPath $installedCli -Force -ErrorAction SilentlyContinue) {
     upgrade_sha256 = (Get-FileHash -LiteralPath $upgradePath -Algorithm SHA256).Hash.ToLowerInvariant()
     test_identity = $scope
     elevated = $elevated
+    activated_app_elevated = $activation.activated_app_elevated
     install = 'PASS'
     collector_parity = 'PASS'
     native_activation_and_loopback_cleanup = 'PASS'
