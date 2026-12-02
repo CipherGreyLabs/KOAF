@@ -17,7 +17,8 @@
   </Dependencies>
   <Resources><Resource Language="en-us"/></Resources>
   <Applications>
-    <Application Id="SCOPE" Executable="GUI\scope-windows-x64.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="SCOPE" Executable="GUI\scope-windows-x64.exe"
+                 EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="SCOPE"
                           Description="Local security configuration and privacy assessment."
                           BackgroundColor="#091923"
