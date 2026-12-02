@@ -1,0 +1,94 @@
+name: Windows MSIX candidate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: msix-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: "3.13"
+      - name: Install locked build tools
+        shell: pwsh
+        run: |
+          python -m venv .build-venv
+          .build-venv/Scripts/python.exe -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r packaging/windows-requirements.lock
+          .build-venv/Scripts/python.exe -m pip install --no-deps --no-build-isolation .
+          .build-venv/Scripts/python.exe -m pip check
+      - name: Build and verify MSIX container
+        shell: pwsh
+        run: |
+          packaging/msix/Build-Msix.ps1 -TestIdentity -Python .build-venv/Scripts/python.exe -OutputPath artifacts/msix/SCOPE-Test-x64.msix
+          packaging/msix/Build-Msix.ps1 -TestIdentity -UpgradeFixture -Python .build-venv/Scripts/python.exe -OutputPath artifacts/msix/SCOPE-Test-Upgrade-x64.msix
+      - name: Sign ephemeral test packages and test the installed application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $signtool = Get-ChildItem -LiteralPath $sdk -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Join-Path $_.FullName 'x64/signtool.exe' } |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            Select-Object -First 1
+          if (-not $signtool) { throw 'Windows SDK SignTool is required.' }
+          $signer = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=SCOPE MSIX Test' -CertStoreLocation Cert:/CurrentUser/My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddDays(1)
+          $cer = Join-Path $env:RUNNER_TEMP 'scope-msix-test.cer'
+          $appx = 'artifacts/msix/SCOPE-Test-x64.msix'
+          $upgrade = 'artifacts/msix/SCOPE-Test-Upgrade-x64.msix'
+          try {
+            [void](Export-Certificate -Cert $signer -FilePath $cer)
+            [void](Import-Certificate -FilePath $cer -CertStoreLocation Cert:/LocalMachine/TrustedPeople)
+            foreach ($package in @($appx, $upgrade)) {
+              & $signtool sign /fd SHA256 /sha1 $signer.Thumbprint $package
+              & $signtool verify /pa $package
+            }
+            packaging/msix/Test-Msix.ps1 -Package $appx -Upgrade $upgrade -Python .build-venv/Scripts/python.exe -Evidence artifacts/msix/installed-tests.json
+            $kit = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/App Certification Kit/appcert.exe'
+            $interactive = (Get-Process -Id $PID).SessionId -gt 0 -and [Environment]::UserInteractive
+            $result = [ordered]@{ status = 'UNAVAILABLE'; reason = 'WACK and an interactive administrator session are required.' }
+            if ($interactive -and (Test-Path -LiteralPath $kit)) {
+              $report = Join-Path $env:RUNNER_TEMP 'scope-wack.xml'
+              & $kit reset
+              $PSNativeCommandUseErrorActionPreference = $false
+              & $kit test -appxpackagepath (Resolve-Path -LiteralPath $appx).Path -reportoutputpath $report *> $null
+              $code = $LASTEXITCODE
+              $PSNativeCommandUseErrorActionPreference = $true
+              $result = [ordered]@{ status = 'FAIL'; exit_code = $code; report_generated = (Test-Path -LiteralPath $report) }
+              if ($code -eq 0 -and $result.report_generated) { $result.status = 'PASS' }
+            }
+            $result | ConvertTo-Json | Set-Content -LiteralPath artifacts/msix/wack-summary.json -Encoding utf8
+            if ($result.status -eq 'FAIL') { throw 'Windows App Certification Kit did not pass.' }
+          }
+          finally {
+            Get-Item -LiteralPath "Cert:/LocalMachine/TrustedPeople/$($signer.Thumbprint)" -ErrorAction SilentlyContinue | Remove-Item
+            Remove-Item -LiteralPath "Cert:/CurrentUser/My/$($signer.Thumbprint)" -DeleteKey
+            Remove-Item -LiteralPath $cer -ErrorAction SilentlyContinue
+          }
+      - name: Upload qualification summaries
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scope-msix-validation
+          path: artifacts/msix/*.json
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 90
