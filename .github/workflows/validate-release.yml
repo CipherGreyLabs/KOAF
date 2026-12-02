@@ -33,6 +33,20 @@ jobs:
           RUN_ID=""
           for attempt in $(seq 1 90); do
             RUN_ID=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId,headSha,conclusion --jq '.[0].databaseId // empty')
+            if [ -z "$RUN_ID" ]; then
+              # Workflow list indexes can lag after the exact commit check completes.
+              DETAILS=$(gh api "repos/$GH_REPO/commits/$TARGET/check-runs?per_page=100" \
+                --jq '.check_runs | map(select(.name == "Verify exact main release provenance" and .conclusion == "success" and .app.slug == "github-actions")) | .[0].details_url // empty')
+              if [[ "$DETAILS" == "https://github.com/$GH_REPO/actions/runs/"* &&
+                    "$DETAILS" =~ /actions/runs/([0-9]+)/job/[0-9]+$ ]]; then
+                CANDIDATE="${BASH_REMATCH[1]}"
+                META=$(gh api "repos/$GH_REPO/actions/runs/$CANDIDATE" \
+                  --jq '[.head_sha, .head_branch, .event, .path, .status, .conclusion, .head_repository.full_name] | join(" ")')
+                if [ "$META" = "$TARGET main push .github/workflows/ci.yml completed success $GH_REPO" ]; then
+                  RUN_ID="$CANDIDATE"
+                fi
+              fi
+            fi
             if [ -n "$RUN_ID" ]; then
               break
             fi
