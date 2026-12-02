@@ -1,9 +1,11 @@
 """Outcome semantics and coverage stay consistent across CLI, JSON and GUI."""
 
 import json
+from dataclasses import replace
 
 from koaf.assessment import summarize_coverage
 from koaf.cli import render_json
+from koaf.controls import normalize_group
 from koaf.engine import AuditEngine
 from koaf.gui import DashboardServer
 from koaf.models import CheckOutcome, ExecutionState, Finding, Severity
@@ -128,7 +130,8 @@ def test_inapplicable_and_duplicate_controls_do_not_inflate_coverage():
     ]
     coverage = summarize_coverage(findings)
     assert coverage["total_controls"] == 1
-    assert coverage["assessed_controls"] == 1
+    assert coverage["assessed_controls"] == 0
+    assert coverage["execution"]["ERROR"] == 1
     assert AuditEngine(None).score(findings, [])[0].severity == Severity.INFO
 
 
@@ -137,12 +140,25 @@ def test_skipped_control_cannot_count_as_pass():
                       control_id="HST-001", outcome=CheckOutcome.PASS,
                       execution=ExecutionState.SKIPPED)
     assert summarize_coverage([finding])["unknown_controls"] == 1
+    assert finding.to_dict()["outcome"] == "UNKNOWN"
+
+
+def test_collector_conflicts_are_order_independent_and_discard_evidence():
+    observed = Finding(
+        "Host", "Hostname", "test-host.local", Severity.INFO, "Fixture",
+        control_id="HST-001",
+    )
+    contradictory = replace(observed, status="other-host.local", outcome=CheckOutcome.REVIEW)
+    findings = normalize_group("host", [observed, contradictory])
+    assert findings == normalize_group("host", [contradictory, observed, observed])
+    assert findings[0].execution == ExecutionState.ERROR
+    assert findings[0].outcome == CheckOutcome.UNKNOWN
+    assert "host.local" not in json.dumps(findings[0].to_dict())
+    assert normalize_group("host", [observed, observed])[0] == observed
 
 
 
 def test_selected_coverage_distinguishes_observation_from_evaluation():
-    from koaf.controls import normalize_group
-
     external = normalize_group("external", [], skipped=True)
     records = external + [
         Finding("Host", "Hostname", "Observed", Severity.INFO, "Fixture",

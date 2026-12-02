@@ -4,12 +4,14 @@ import platform
 
 from koaf import __version__
 from koaf.assessment import effective_outcome, primary_controls, summarize_coverage
+from koaf.controls import resolve_observations
 from koaf.models import CheckOutcome, Finding, Severity
 
 
 def build_report(
     findings: list[Finding], alerts: list[Finding], *, redact: bool,
 ) -> dict:
+    findings = resolve_observations(findings)
     controls = primary_controls(findings)
     actionable = [
         f for f in controls if effective_outcome(f) in {CheckOutcome.REVIEW, CheckOutcome.FAIL}

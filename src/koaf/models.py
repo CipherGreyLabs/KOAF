@@ -52,6 +52,12 @@ class Finding:
     execution: ExecutionState = ExecutionState.COMPLETED
     selected: bool = True
 
+    def __post_init__(self) -> None:
+        if self.execution == ExecutionState.NOT_APPLICABLE:
+            object.__setattr__(self, "selected", False)
+        if not self.selected or self.execution != ExecutionState.COMPLETED:
+            object.__setattr__(self, "outcome", CheckOutcome.UNKNOWN)
+
     def redacted(self) -> Finding:
         hide_status = self.sensitive or self.category == "Engine" or (
             self.control_id in _IDENTIFIER_STATUS

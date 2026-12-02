@@ -93,6 +93,9 @@ class DashboardServer(ThreadingHTTPServer):
         self.session.close()
         return False
 
+    def session_remaining_ms(self) -> int:
+        return max(0, int((self._expires_at - time.monotonic()) * 1000))
+
     def service_actions(self) -> None:
         # Called by serve_forever even without incoming requests.
         self.session_valid()
@@ -130,13 +133,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def _send(self, status: int, data: bytes, mime_type: str) -> None:
         self.send_response(status)
         self.send_header("Content-Type", mime_type)
-        self.send_header("Content-Length", str(len(data)))
+        if status != 204:
+            self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Content-Security-Policy", _CSP)
+        if status in {200, 204, 202, 409}:
+            self.send_header("X-SCOPE-Remaining-Ms", str(self.server.session_remaining_ms()))
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -169,6 +175,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
 
         resource = parsed.path[len(prefix) :]
+        if resource == "api/session":
+            self._send(204, b"", "text/plain; charset=utf-8")
+            return
         if resource == "api/report":
             try:
                 query = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=8)
@@ -178,6 +187,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             requested_raw = query.get("redact", ["1"]) == ["0"]
             payload = self.server.report(redact=not requested_raw)
             data = json.dumps(payload, ensure_ascii=True).encode("utf-8")
+            if not self.server.session_valid():
+                self._send(403, b"Forbidden", "text/plain; charset=utf-8")
+                return
             self._send(200, data, "application/json; charset=utf-8")
             return
 
