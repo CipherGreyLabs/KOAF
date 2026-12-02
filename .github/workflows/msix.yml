@@ -77,6 +77,23 @@ jobs:
                 [xml]$certification = Get-Content -LiteralPath $report -Raw
                 $overall = $certification.DocumentElement.GetAttribute('OVERALL_RESULT')
                 $partial = $certification.DocumentElement.GetAttribute('PARTIAL_RUN')
+                $result.overall = if ($overall -in @('PASS', 'WARNING', 'FAIL')) { $overall } else { 'UNKNOWN' }
+                $result.partial = $partial -eq 'TRUE'
+                $result.tests = @(
+                  $certification.SelectNodes('//*[@RESULT or @STATUS]') | ForEach-Object {
+                    $test = $_
+                    $testName = @('NAME','TITLE','TESTNAME') | ForEach-Object { $test.GetAttribute($_) } | Where-Object { $_ } | Select-Object -First 1
+                    $testResult = @('RESULT','STATUS') | ForEach-Object { $test.GetAttribute($_) } | Where-Object { $_ } | Select-Object -First 1
+                    if ($_.LocalName -match '^TEST' -and $testName -match '^[A-Za-z0-9][A-Za-z0-9 .()_-]{0,100}$' -and
+                      $testResult -in @('PASS','WARNING','FAIL','SKIPPED','N/A')) {
+                      [ordered]@{ name = $testName; result = $testResult }
+                    }
+                  }
+                )
+                $result.report_elements = @(
+                  $certification.SelectNodes('//*') | ForEach-Object { $_.LocalName } |
+                    Sort-Object -Unique | Select-Object -First 40
+                )
                 if ($code -eq 0 -and $overall -eq 'PASS' -and $partial -ne 'TRUE') { $result.status = 'PASS' }
               }
             }

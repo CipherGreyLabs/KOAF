@@ -3,6 +3,10 @@ name: Publish Python preview
 on:
   workflow_dispatch:
     inputs:
+      run_id:
+        description: ID of the successful CI push run for this exact main commit
+        type: string
+        required: true
       publish:
         description: Publish the verified Python-only prerelease
         type: boolean
@@ -29,6 +33,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TARGET: ${{ github.sha }}
+      RUN_ID: ${{ inputs.run_id }}
     defaults:
       run:
         shell: bash
@@ -42,9 +47,8 @@ jobs:
       - name: Verify the exact tested Python build
         run: |
           set -euo pipefail
-          run=$(gh run list --workflow ci.yml --branch main --commit "$TARGET" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          test -n "$run"
-          gh run download "$run" --name scope-python --dir release-python
+          python packaging/verify_release_run.py "$GITHUB_REPOSITORY" "$TARGET" "$RUN_ID"
+          gh run download "$RUN_ID" --name scope-python --dir release-python
           python packaging/verify_release.py release-python python
           for file in release-python/*; do
             gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
