@@ -148,7 +148,7 @@ jobs:
       - name: Install and test
         run: |
           python -m pip install -e ".[dev]"
-          python -m pytest --cov=koaf --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml
+          python -m pytest --cov=koaf --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=72
       - name: Save Windows coverage report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -286,7 +286,7 @@ jobs:
               $cli.OriginalFilename -cne 'scope-cli-x64.exe') {
             throw 'Windows executable version resource does not match the release'
           }
-          .build-venv/Scripts/python.exe packaging/smoke_exe.py release-windows/scope-cli-x64.exe
+          .build-venv/Scripts/python.exe packaging/smoke_exe.py release-windows/scope-cli-x64.exe --windows-binary
           .build-venv/Scripts/python.exe packaging/smoke_gui.py release-windows/scope-windows-x64.exe
           $innoSetup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
           Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $innoSetup
