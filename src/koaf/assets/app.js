@@ -12,6 +12,61 @@ const state = {
   redacted: true
 };
 
+const session = new AbortController();
+const exportUrls = new Set();
+let deadline = Infinity;
+let expiryTimer;
+let heartbeatTimer;
+let baselineRequest = 0;
+
+function endSession() {
+  if (session.signal.aborted) return;
+  session.abort();
+  window.clearTimeout(expiryTimer);
+  window.clearInterval(heartbeatTimer);
+  window.clearTimeout(toastTimer);
+  for (const address of exportUrls) URL.revokeObjectURL(address);
+  exportUrls.clear();
+  state.report = null;
+  state.baseline = null;
+  state.query = "";
+  state.redacted = true;
+  for (const input of document.querySelectorAll("input")) input.value = "";
+  document.body.replaceChildren(
+    element("main", "page-content", "SCOPE session ended. Start SCOPE again to open a new dashboard.")
+  );
+}
+
+function sessionActive() {
+  if (Date.now() >= deadline) endSession();
+  return !session.signal.aborted;
+}
+
+async function sessionFetch(path, options = {}) {
+  if (!sessionActive()) throw new Error("Session ended.");
+  const started = Date.now();
+  try {
+    const response = await fetch(new URL(path, window.location.href), {
+      ...options, cache: "no-store", credentials: "omit",
+      signal: AbortSignal.any([session.signal, AbortSignal.timeout(5000)])
+    });
+    const remaining = response.headers.get("X-SCOPE-Remaining-Ms");
+    if (remaining === null || !/^[0-9]+$/.test(remaining)) throw new Error("Session unavailable.");
+    deadline = Math.min(deadline, started + Number(remaining));
+    if (!sessionActive()) throw new Error("Session ended.");
+    window.clearTimeout(expiryTimer);
+    expiryTimer = window.setTimeout(endSession, deadline - Date.now());
+    return response;
+  } catch (error) {
+    endSession();
+    throw error;
+  }
+}
+
+function checkSession() {
+  if (sessionActive()) sessionFetch("api/session", {method: "HEAD"}).catch(() => {});
+}
+
 const severityOrder = ["HIGH", "MEDIUM", "LOW", "INFO"];
 const categoryIcons = {
   Network: "⌁", DNS: "◎", External: "↗", Browser: "◈", Host: "▣", Endpoint: "⊕", Engine: "!"
@@ -221,11 +276,10 @@ function renderFindings() {
 }
 
 async function loadReport(redacted) {
-  const resource = new URL("api/report", window.location.href);
-  resource.searchParams.set("redact", redacted ? "1" : "0");
-  const response = await fetch(resource, {cache: "no-store", credentials: "omit"});
+  const response = await sessionFetch("api/report?redact=" + (redacted ? "1" : "0"));
   if (!response.ok) throw new Error("The local report could not be loaded (" + response.status + ").");
   const report = await response.json();
+  if (!sessionActive()) return;
   if (!Array.isArray(report.findings) || !Array.isArray(report.correlation_alerts)) {
     throw new Error("Unexpected SCOPE report structure.");
   }
@@ -297,8 +351,12 @@ function controlStates(items) {
         !["COMPLETED", "SKIPPED", "ERROR", "NOT_APPLICABLE"].includes(item.execution) ||
         typeof item.selected !== "boolean") throw new Error("Invalid control state.");
     if (values.has(item.control_id)) throw new Error("Duplicate control ID.");
-    const outcome = item.selected && item.execution === "COMPLETED" ? item.outcome : "UNKNOWN";
-    values.set(item.control_id, [outcome, item.severity, item.execution].join(" / "));
+    if ((!item.selected || item.execution !== "COMPLETED") && item.outcome !== "UNKNOWN" ||
+        (!item.selected && !["SKIPPED", "NOT_APPLICABLE"].includes(item.execution)) ||
+        (item.selected && item.execution === "NOT_APPLICABLE")) {
+      throw new Error("Inconsistent control state.");
+    }
+    values.set(item.control_id, [item.outcome, item.severity, item.execution, item.selected].join(" / "));
   }
   return values;
 }
@@ -326,9 +384,11 @@ document.getElementById("baselineInput").addEventListener("change", async (event
   const input = event.target;
   const file = input.files[0];
   if (!file) return;
+  const request = ++baselineRequest;
   try {
     if (file.size > 2_000_000) throw new Error("Report exceeds the 2 MB import limit.");
     const report = JSON.parse(await file.text());
+    if (!sessionActive() || request !== baselineRequest) return;
     if (report.tool !== "SCOPE" || report.schema_version !== "1.0" ||
         report.redacted !== true || !Array.isArray(report.findings) ||
         report.findings.length > 500) throw new Error("Select a redacted SCOPE JSON report.");
@@ -337,28 +397,36 @@ document.getElementById("baselineInput").addEventListener("change", async (event
       throw new Error("Report platform or audit scope differs.");
     }
     const values = controlStates(report.findings);
-    if (!values.size) throw new Error("No recognized control states in the report.");
+    const current = controlStates(state.report.findings);
+    if (!values.size || values.size !== current.size ||
+        [...values.keys()].some(id => !current.has(id))) {
+      throw new Error("Report control catalog differs.");
+    }
     state.baseline = values;
     renderBaseline();
   } catch (error) {
+    if (!sessionActive() || request !== baselineRequest) return;
     state.baseline = null;
     renderBaseline();
     setText("baselineStatus", error.message === "Report platform or audit scope differs."
       ? error.message : "Could not import a valid redacted SCOPE report.");
   } finally {
-    input.value = "";
+    if (request === baselineRequest) input.value = "";
   }
 });
 
 document.getElementById("clearBaseline").addEventListener("click", () => {
+  ++baselineRequest;
+  document.getElementById("baselineInput").value = "";
   state.baseline = null;
   renderBaseline();
   setText("baselineStatus", "No baseline selected.");
 });
 
 async function followAudit() {
-  while (state.report.audit.state === "running") {
+  while (sessionActive() && state.report?.audit.state === "running") {
     await new Promise((resolve) => window.setTimeout(resolve, 500));
+    if (!sessionActive()) return;
     await loadReport(true);
   }
 }
@@ -396,74 +464,84 @@ document.getElementById("searchInput").addEventListener("input", (event) => {
 });
 
 document.getElementById("revealButton").addEventListener("click", async () => {
-  if (!state.report || state.busy || state.report.audit.state === "running" || state.report.redaction_locked) return;
+  if (!sessionActive() || !state.report || state.busy || state.report.audit.state === "running" || state.report.redaction_locked) return;
   const reveal = state.report.redacted;
   state.busy = true;
   renderSession();
   try {
     await loadReport(!reveal);
+    if (!sessionActive()) return;
     showToast(reveal ? "Sensitive values are visible on this device." : "Sensitive values hidden.");
-  } catch (error) {
-    showToast(error.message);
+  } catch {
+    endSession();
   } finally {
     state.busy = false;
-    renderSession();
+    if (sessionActive()) renderSession();
   }
 });
 
 document.getElementById("auditButton").addEventListener("click", async () => {
-  if (!state.report || state.busy || !state.report.audit.can_run || state.report.audit.state === "running") return;
+  if (!sessionActive() || !state.report || state.busy || !state.report.audit.can_run || state.report.audit.state === "running") return;
   if (state.report.external_enabled && !window.confirm(
     "Run another audit including external IP and provider lookups?"
   )) return;
   state.busy = true;
   renderSession();
   try {
-    const response = await fetch(new URL("api/audit", window.location.href), {
+    const response = await sessionFetch("api/audit", {
       method: "POST", headers: {"X-SCOPE-Action": "audit"}, body: "",
-      referrerPolicy: "same-origin",
-      cache: "no-store", credentials: "omit"
+      referrerPolicy: "same-origin"
     });
     if (response.status !== 202 && response.status !== 409) throw new Error("Could not start audit.");
     await loadReport(true);
     await followAudit();
+    if (!sessionActive()) return;
     showToast(state.report.audit.state === "error" ? "Audit failed." : "Audit complete.");
   } catch (error) {
-    showToast(error.message + " Reload the page to check audit status.");
+    if (sessionActive()) showToast(error.message + " Reload the page to check audit status.");
   } finally {
     state.busy = false;
-    renderSession();
+    if (sessionActive()) renderSession();
   }
 });
 
 document.getElementById("exportButton").addEventListener("click", () => {
-  if (!state.report || state.busy || state.report.audit.state === "running") return;
+  if (!sessionActive() || !state.report || state.busy || state.report.audit.state === "running") return;
   if (!state.report.redacted && !window.confirm(
     "This JSON contains sensitive identifiers. Export an unredacted copy?"
   )) return;
+  if (!sessionActive()) return;
   const filename = "scope-report-" + (state.report.redacted ? "redacted" : "sensitive") + ".json";
   const blob = new Blob([JSON.stringify(state.report, null, 2)], {type: "application/json"});
   const address = URL.createObjectURL(blob);
+  exportUrls.add(address);
   const link = document.createElement("a");
   link.href = address;
   link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(address), 1000);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(address);
+    exportUrls.delete(address);
+  }, 1000);
   showToast("Report exported locally as " + filename);
 });
 
 document.getElementById("printButton").addEventListener("click", () => {
-  if (!state.report) return;
+  if (!sessionActive() || !state.report) return;
   if (!state.report.redacted && !window.confirm(
     "This report contains sensitive identifiers. Print an unredacted copy?"
   )) return;
-  window.print();
+  if (sessionActive()) window.print();
 });
 
-loadReport(true).then(followAudit).catch((error) => {
-  setText("heroTitle", "Dashboard could not load");
-  setText("heroDescription", error.message);
-  showToast(error.message);
+window.addEventListener("pagehide", endSession);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) window.location.reload();
 });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkSession();
+});
+heartbeatTimer = window.setInterval(checkSession, 5000);
+loadReport(true).then(followAudit).catch(endSession);
